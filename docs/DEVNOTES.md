@@ -1,0 +1,68 @@
+# LagerApp – Development Notes
+
+Stand: 2026-12-09  
+Status: Architektur festgelegt, Implementierung noch nicht begonnen.
+
+## Produktziel
+LagerApp ist eine einfache, schnelle und standortorientierte Bestandsverwaltung. Medizinische Materialien sind ein wichtiger Anwendungsfall, das System ist aber nicht darauf beschränkt. Wenige Klicks und eine klare Bedienung haben hohe Priorität.
+
+## Unverhandelbares Domänenprinzip
+**Standort → Materialposten**
+- Jeder Materialposten gehört genau einem Standort.
+- Ein Standort kann viele Materialposten enthalten.
+- Ein Produkt kann an mehreren Standorten vorkommen.
+- Dasselbe Produkt kann am selben Standort mehrere Materialposten haben, wenn Charge oder Ablaufdatum unterschiedlich sind.
+- Identische Materialposten an verschiedenen Standorten bleiben getrennte Datensätze.
+- Keine globale, bestandsführende Chargen-Entität.
+
+## Identität
+Identitätsmerkmale: Standort, Produkt, Chargennummer und optionales Ablaufdatum. Die Chargennummer ist Pflicht. Das Ablaufdatum ist optional. Zwei fehlende Ablaufdaten gelten als gleich; ein fehlendes Ablaufdatum ist nicht gleich einem konkreten Datum. Hersteller, Seriennummer und freie Zusatzattribute gehören zunächst nicht zum Identitätsschlüssel.
+
+## Mengen und Einheiten
+- Menge ist strikt größer als null.
+- Datenbanktyp initial NUMERIC(14,3).
+- Einheit wird zunächst am Produkt geführt.
+
+## Umlagerung
+1. Quellbestand prüfen und sperren.
+2. Am Ziel nach gleicher Produkt-, Chargen- und Ablaufdatum-Identität suchen.
+3. Bei Treffer Zielmenge erhöhen, sonst neuen Zielposten anlegen.
+4. Quellmenge reduzieren.
+5. Bewegungsdatensatz schreiben.
+6. Alles in einer Datenbanktransaktion committen oder vollständig zurückrollen.
+
+Bestand darf nicht negativ werden. Quelle und Ziel müssen verschieden sein. Ein vollständig geleerter Quellposten wird entfernt, die Bewegungshistorie bleibt bestehen. Race Conditions müssen durch Sperren, Unique Constraint und atomisches Upsert verhindert werden. Idempotenz für Request-Retries vorsehen.
+
+## Standorte und Produkte
+Standortstruktur ist flach; kein Parent-/Hierarchiefeld in V0.1. Standort mindestens mit Name, optionalem Code und Aktiv-Status. Produkte sind workspacebezogene Stammdaten mit Name, optionalem Hersteller/Beschreibung und Basiseinheit.
+
+## Bewegungsprotokoll
+Jede Umlagerung protokolliert Produkt, Charge, Ablaufdatum, Quell- und Zielstandort, Menge, Einheit, Benutzer, Zeitstempel sowie optional Notiz und Idempotenzschlüssel. Historie bleibt nach dem Entfernen leerer Quellposten erhalten.
+
+## UX
+- Standortübersicht als primärer Einstieg.
+- Standort öffnen zeigt dessen Materialposten.
+- Materialposten direkt anlegen, bearbeiten und verschieben.
+- Automatische Zusammenführung beim Verschieben; keine manuelle Dublettenpflege.
+- Mobile Bedienbarkeit und spätere Scan-Unterstützung berücksichtigen.
+
+## Sicherheit
+- Supabase Auth und Workspace-Mitgliedschaften.
+- RLS auf allen Tabellen im exponierten Schema.
+- Workspace-Autorisierung zusätzlich zur Authentifizierung.
+- Keine Autorisierung auf Basis editierbarer User-Metadata.
+- Keine Service-Role-/Secret-Keys im Browser.
+- Kritische Bestandsoperationen nur über abgesicherte serverseitige Funktionen/RPCs.
+- RLS und SQL-Grants getrennt korrekt konfigurieren und testen.
+
+## V0.1 Abnahmekriterien
+- Anmeldung, Workspace-Mitgliedschaften und flache Standorte.
+- Produktstamm unabhängig von Beständen.
+- Materialposten mit Produkt, Pflicht-Chargennummer, optionalem Ablaufdatum und Menge.
+- Unterschiedliche Charge oder Ablaufdatum erzeugt getrennte Posten.
+- Gleiche Identität am selben Standort wird mengenmäßig zusammengeführt.
+- Identische Posten an verschiedenen Standorten bleiben getrennt.
+- Umlagerung addiert am Ziel oder legt neuen Posten an, reduziert die Quelle und protokolliert die Bewegung.
+- Keine negativen Bestände; Workspace-Daten per RLS isoliert.
+
+Dieses Dokument beschreibt Anforderungen und Entscheidungen, nicht bereits implementierte Funktionen. Supabase-Projekt und Migrationen stehen noch aus.
