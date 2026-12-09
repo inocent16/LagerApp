@@ -15,25 +15,19 @@ alter default privileges for role postgres in schema public
   revoke all on sequences from anon, authenticated, service_role;
 alter default privileges for role postgres in schema public
   revoke execute on functions from public, anon, authenticated, service_role;
-alter default privileges for role supabase_admin in schema public
   revoke all on tables from anon, authenticated, service_role;
-alter default privileges for role supabase_admin in schema public
   revoke all on sequences from anon, authenticated, service_role;
 -- Schema-scoped revokes do not remove PostgreSQL's global PUBLIC EXECUTE
--- default for functions, so revoke that separately for both object owners.
+-- default for functions, so revoke that separately for the migration owner.
 alter default privileges for role postgres
   revoke execute on functions from public;
-alter default privileges for role supabase_admin
   revoke execute on functions from public;
-alter default privileges for role supabase_admin in schema public
   revoke execute on functions from public, anon, authenticated, service_role;
 alter default privileges for role postgres in schema private
   revoke all on tables from public, anon, authenticated, service_role;
 alter default privileges for role postgres in schema private
   revoke execute on functions from public, anon, authenticated, service_role;
-alter default privileges for role supabase_admin in schema private
   revoke all on tables from public, anon, authenticated, service_role;
-alter default privileges for role supabase_admin in schema private
   revoke execute on functions from public, anon, authenticated, service_role;
 
 create table public.workspaces (
