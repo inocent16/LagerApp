@@ -307,6 +307,12 @@ select is(
   'non-member cannot read another workspace'
 );
 
+select is(
+  (select count(*) from public.workspace_members),
+  0::bigint,
+  'non-member cannot read another workspace membership list'
+);
+
 select throws_ok(
   $$select public.transfer_stock(
       (select workspace_id from lagerapp_test_context),
