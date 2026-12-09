@@ -535,32 +535,22 @@ with check (
   )
 );
 
-create policy stock_items_update_member
-on public.stock_items for update to authenticated
-using ((select private.is_workspace_member(workspace_id)))
-with check (
-  (select private.is_workspace_member(workspace_id))
-  and exists (
-    select 1 from public.locations l
-    where l.id = location_id and l.workspace_id = stock_items.workspace_id and l.is_active
-  )
-  and exists (
-    select 1 from public.products p
-    where p.id = product_id and p.workspace_id = stock_items.workspace_id and p.is_active
-  )
-);
-
 create policy stock_movements_select_member
 on public.stock_movements for select to authenticated
 using ((select private.is_workspace_member(workspace_id)));
 
 -- Table privileges are deliberately narrower than RLS policies.
-grant select, update on public.workspaces to authenticated;
-grant select, insert, update, delete on public.workspace_members to authenticated;
-grant select, insert, update on public.locations to authenticated;
-grant select, insert, update on public.products to authenticated;
+grant select on public.workspaces to authenticated;
+grant update (name) on public.workspaces to authenticated;
+grant select, insert, delete on public.workspace_members to authenticated;
+grant update (role) on public.workspace_members to authenticated;
+grant select, insert on public.locations to authenticated;
+grant update (name, code, is_active) on public.locations to authenticated;
+grant select, insert on public.products to authenticated;
+grant update (name, manufacturer, description, unit, is_active) on public.products to authenticated;
 grant select, insert on public.stock_items to authenticated;
-grant update (quantity) on public.stock_items to authenticated;
+-- Stock quantities are changed only by privileged, audited RPC operations.
+-- Direct UPDATE is intentionally not granted in V0.1.
 grant select on public.stock_movements to authenticated;
 
 revoke all on public.workspaces, public.workspace_members, public.locations,
