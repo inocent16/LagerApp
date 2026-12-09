@@ -19,6 +19,12 @@ alter default privileges for role supabase_admin in schema public
   revoke all on tables from anon, authenticated, service_role;
 alter default privileges for role supabase_admin in schema public
   revoke all on sequences from anon, authenticated, service_role;
+-- Schema-scoped revokes do not remove PostgreSQL's global PUBLIC EXECUTE
+-- default for functions, so revoke that separately for both object owners.
+alter default privileges for role postgres
+  revoke execute on functions from public;
+alter default privileges for role supabase_admin
+  revoke execute on functions from public;
 alter default privileges for role supabase_admin in schema public
   revoke execute on functions from public, anon, authenticated, service_role;
 alter default privileges for role postgres in schema private
