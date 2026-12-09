@@ -163,7 +163,7 @@ set transfer_id = public.transfer_stock(
   'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   4,
   '10000000-0000-4000-8000-000000000005'
-;
+);
 
 select is(
   (select quantity from public.stock_items
@@ -232,7 +232,7 @@ set partial_removal_id = public.remove_stock(
   2,
   '10000000-0000-4000-8000-000000000010',
   'Partial consumption'
-;
+);
 
 select is(
   (select quantity from public.stock_items
@@ -289,7 +289,7 @@ set full_removal_id = public.remove_stock(
   3,
   '10000000-0000-4000-8000-000000000012',
   'Full consumption'
-;
+);
 
 select ok(
   not exists (
