@@ -183,6 +183,34 @@ create trigger stock_items_set_updated_at
 before update on public.stock_items
 for each row execute function private.set_updated_at();
 
+-- A product's unit is the interpretation of every stock quantity. Prevent
+-- changing it while any stock exists for the product.
+create or replace function private.prevent_unit_change_with_stock()
+returns trigger
+language plpgsql
+security invoker
+set search_path = pg_catalog
+as $function$
+begin
+  if new.unit is distinct from old.unit
+     and exists (
+       select 1
+       from public.stock_items si
+       where si.workspace_id = old.workspace_id
+         and si.product_id = old.id
+     ) then
+    raise exception using
+      errcode = '23514',
+      message = 'Product unit cannot change while stock exists';
+  end if;
+  return new;
+end;
+$function$;
+
+create trigger products_prevent_unit_change_with_stock
+before update of unit on public.products
+for each row execute function private.prevent_unit_change_with_stock();
+
 -- These SECURITY DEFINER helpers are kept outside exposed schemas. They only
 -- answer membership questions for the current JWT subject; callers cannot
 -- supply an arbitrary user id.
@@ -696,6 +724,7 @@ revoke all on public.workspaces, public.workspace_members, public.locations,
 from anon, service_role;
 
 revoke all on function private.set_updated_at() from public, anon, authenticated, service_role;
+revoke all on function private.prevent_unit_change_with_stock() from public, anon, authenticated, service_role;
 revoke all on function private.is_workspace_member(uuid) from public, anon;
 revoke all on function private.has_workspace_role(uuid, text[]) from public, anon;
 revoke all on function private.create_workspace(text) from public, anon;
