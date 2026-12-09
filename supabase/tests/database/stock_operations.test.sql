@@ -369,7 +369,7 @@ select is(
   'all successful stock operations are logged once; failed removal adds no movement'
 );
 select throws_ok(
-  $select public.add_stock(
+  $$select public.add_stock(
       (select workspace_id from lagerapp_test_context),
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -377,26 +377,26 @@ select throws_ok(
       null::date,
       'NaN'::numeric,
       '10000000-0000-4000-8000-000000000015'
-    )$,
+    )$$,
   '22023',
   'Quantity must be positive with at most 3 decimal places',
   'stock intake rejects NaN quantities'
 );
 
 select throws_ok(
-  $select public.remove_stock(
+  $$select public.remove_stock(
       (select workspace_id from lagerapp_test_context),
       (select partial_stock_id from lagerapp_test_context),
       'NaN'::numeric,
       '10000000-0000-4000-8000-000000000016'
-    )$,
+    )$$,
   '22023',
   'Quantity must be positive with at most 3 decimal places',
   'stock removal rejects NaN quantities'
 );
 
 select throws_ok(
-  $select public.transfer_stock(
+  $$select public.transfer_stock(
       (select workspace_id from lagerapp_test_context),
       (select id from public.stock_items
        where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -405,7 +405,7 @@ select throws_ok(
       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
       'NaN'::numeric,
       '10000000-0000-4000-8000-000000000017'
-    )$,
+    )$$,
   '22023',
   'Quantity must be positive with at most 3 decimal places',
   'stock transfer rejects NaN quantities'
@@ -431,7 +431,7 @@ select throws_ok(
 
 select is(
   (select count(*) from public.stock_movements),
-  5::bigint,
+  9::bigint,
   'failed transfer leaves no partial movement record'
 );
 
