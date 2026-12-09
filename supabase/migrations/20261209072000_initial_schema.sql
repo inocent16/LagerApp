@@ -118,12 +118,12 @@ create table public.stock_movements (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete restrict,
   product_id uuid not null,
-  movement_type text not null check (movement_type in ('receipt', 'transfer')),
+  movement_type text not null check (movement_type in ('receipt', 'transfer', 'removal')),
   source_stock_item_id uuid,
   batch_number text not null,
   expiry_date date,
   from_location_id uuid,
-  to_location_id uuid not null,
+  to_location_id uuid,
   quantity numeric(14,3) not null check (quantity > 0),
   unit text not null check (char_length(btrim(unit)) between 1 and 24),
   actor_user_id uuid not null,
@@ -138,7 +138,13 @@ create table public.stock_movements (
     (movement_type = 'transfer'
       and source_stock_item_id is not null
       and from_location_id is not null
+      and to_location_id is not null
       and from_location_id <> to_location_id)
+    or
+    (movement_type = 'removal'
+      and source_stock_item_id is not null
+      and from_location_id is not null
+      and to_location_id is null)
   ),
   constraint stock_movements_product_workspace_fk
     foreign key (workspace_id, product_id)
@@ -470,6 +476,144 @@ begin
 end;
 $$;
 
+-- Remove/consume stock through an audited, idempotent RPC.
+-- An exact depletion deletes the stock row while retaining the movement snapshot.
+create or replace function private.remove_stock(
+  p_workspace_id uuid,
+  p_source_stock_item_id uuid,
+  p_quantity numeric,
+  p_idempotency_key uuid,
+  p_note text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_catalog
+set row_security = off
+as $function$
+declare
+  v_actor_id uuid := auth.uid();
+  v_source public.stock_items%rowtype;
+  v_existing public.stock_movements%rowtype;
+  v_unit text;
+  v_movement_id uuid;
+  v_identity_lock bigint;
+begin
+  if v_actor_id is null then
+    raise exception using errcode = '28000', message = 'Authentication required';
+  end if;
+  if not private.is_workspace_member(p_workspace_id) then
+    raise exception using errcode = '42501', message = 'Workspace access denied';
+  end if;
+  if p_source_stock_item_id is null or p_idempotency_key is null then
+    raise exception using errcode = '22023', message = 'Required removal parameter is missing';
+  end if;
+  if p_quantity is null or p_quantity <= 0 or p_quantity <> round(p_quantity, 3) then
+    raise exception using errcode = '22023', message = 'Quantity must be positive with at most 3 decimal places';
+  end if;
+  if p_note is not null and char_length(p_note) > 1000 then
+    raise exception using errcode = '22023', message = 'Note must not exceed 1000 characters';
+  end if;
+
+  -- Serialize retries before the source row is read (it may be deleted by
+  -- the original successful full removal).
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      pg_catalog.jsonb_build_array(p_workspace_id, v_actor_id, p_idempotency_key)::text, 0
+    )
+  );
+
+  select * into v_existing
+  from public.stock_movements
+  where workspace_id = p_workspace_id
+    and actor_user_id = v_actor_id
+    and idempotency_key = p_idempotency_key;
+
+  if found then
+    if v_existing.movement_type <> 'removal'
+       or v_existing.source_stock_item_id <> p_source_stock_item_id
+       or v_existing.quantity <> p_quantity
+       or v_existing.note is distinct from p_note then
+      raise exception using errcode = '22023',
+        message = 'Idempotency key was already used with a different removal request';
+    end if;
+    return v_existing.id;
+  end if;
+
+  select * into v_source
+  from public.stock_items
+  where id = p_source_stock_item_id
+    and workspace_id = p_workspace_id;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Source stock item not found';
+  end if;
+
+  -- Match the identity lock used by both add_stock and transfer_stock, so
+  -- simultaneous changes to this identity are serialized consistently.
+  v_identity_lock := pg_catalog.hashtextextended(
+    pg_catalog.jsonb_build_array(
+      p_workspace_id, v_source.location_id, v_source.product_id,
+      v_source.batch_number, v_source.expiry_date
+    )::text, 0
+  );
+  perform pg_catalog.pg_advisory_xact_lock(v_identity_lock);
+
+  select * into v_source
+  from public.stock_items
+  where id = p_source_stock_item_id
+    and workspace_id = p_workspace_id
+  for update;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Source stock item no longer exists';
+  end if;
+  if v_source.quantity < p_quantity then
+    raise exception using errcode = '22003', message = 'Insufficient stock';
+  end if;
+
+  -- Removal is also allowed for archived locations/products so existing
+  -- stock can be consumed or cleared. Lock the references and snapshot unit.
+  perform 1
+  from public.locations l
+  where l.id = v_source.location_id
+    and l.workspace_id = p_workspace_id
+  for share;
+
+  select p.unit into v_unit
+  from public.products p
+  where p.id = v_source.product_id
+    and p.workspace_id = p_workspace_id
+  for share;
+
+  if v_unit is null then
+    raise exception using errcode = 'P0002', message = 'Product not found';
+  end if;
+
+  if v_source.quantity = p_quantity then
+    delete from public.stock_items where id = v_source.id;
+  else
+    update public.stock_items
+    set quantity = quantity - p_quantity
+    where id = v_source.id;
+  end if;
+
+  insert into public.stock_movements(
+    workspace_id, movement_type, product_id, source_stock_item_id, batch_number,
+    expiry_date, from_location_id, to_location_id, quantity, unit,
+    actor_user_id, idempotency_key, note
+  )
+  values (
+    p_workspace_id, 'removal', v_source.product_id, v_source.id, v_source.batch_number,
+    v_source.expiry_date, v_source.location_id, null, p_quantity, v_unit,
+    v_actor_id, p_idempotency_key, p_note
+  )
+  returning id into v_movement_id;
+
+  return v_movement_id;
+end;
+$function$;
+
 -- Add/receive stock through an audited, idempotent RPC. Existing stock with
 -- the same location/product/batch/expiry identity is merged atomically.
 create or replace function private.add_stock(
@@ -623,6 +767,23 @@ as $function$
   );
 $function$;
 
+create or replace function public.remove_stock(
+  p_workspace_id uuid,
+  p_source_stock_item_id uuid,
+  p_quantity numeric,
+  p_idempotency_key uuid,
+  p_note text default null
+)
+returns uuid
+language sql
+security invoker
+set search_path = pg_catalog
+as $function$
+  select private.remove_stock(
+    p_workspace_id, p_source_stock_item_id, p_quantity, p_idempotency_key, p_note
+  );
+$function$;
+
 create or replace function public.transfer_stock(
   p_workspace_id uuid,
   p_source_stock_item_id uuid,
@@ -749,6 +910,8 @@ revoke all on function private.transfer_stock(uuid, uuid, uuid, numeric, uuid, t
   from public, anon;
 revoke all on function private.add_stock(uuid, uuid, uuid, text, date, numeric, uuid, text)
   from public, anon;
+revoke all on function private.remove_stock(uuid, uuid, numeric, uuid, text)
+  from public, anon;
 
 grant execute on function private.is_workspace_member(uuid) to authenticated;
 grant execute on function private.has_workspace_role(uuid, text[]) to authenticated;
@@ -757,14 +920,20 @@ grant execute on function private.transfer_stock(uuid, uuid, uuid, numeric, uuid
   to authenticated;
 grant execute on function private.add_stock(uuid, uuid, uuid, text, date, numeric, uuid, text)
   to authenticated;
+grant execute on function private.remove_stock(uuid, uuid, numeric, uuid, text)
+  to authenticated;
 
 revoke all on function public.create_workspace(text) from public, anon;
 revoke all on function public.transfer_stock(uuid, uuid, uuid, numeric, uuid, text)
   from public, anon;
 revoke all on function public.add_stock(uuid, uuid, uuid, text, date, numeric, uuid, text)
   from public, anon;
+revoke all on function public.remove_stock(uuid, uuid, numeric, uuid, text)
+  from public, anon;
 grant execute on function public.create_workspace(text) to authenticated;
 grant execute on function public.add_stock(uuid, uuid, uuid, text, date, numeric, uuid, text)
+  to authenticated;
+grant execute on function public.remove_stock(uuid, uuid, numeric, uuid, text)
   to authenticated;
 grant execute on function public.transfer_stock(uuid, uuid, uuid, numeric, uuid, text)
   to authenticated;
