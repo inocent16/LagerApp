@@ -111,7 +111,7 @@ Sperrreihenfolge konsistent halten, Unique Constraint als Race-Condition-Schutz 
 Bevorzugt SECURITY INVOKER. Privilegierte Ausführung nur nach konkreter Begründung; dann Funktion in nicht exponiertem Schema, festes search_path, strikte auth.uid()- und Mitgliedschaftsprüfung, eingeschränkte EXECUTE-Grants und Security-Review. SECURITY DEFINER niemals pauschal zur Umgehung von RLS verwenden.
 
 ## Implementierungsstand der ersten Migration
-Die vorbereitete Migration liegt unter `supabase/migrations/20261209072000_initial_schema.sql`. pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, Umlagerung, Idempotenz und Workspace-Isolation). Beide sind noch nicht auf das Remote-Projekt angewendet bzw. dort ausgeführt.
+Die vorbereitete Migration liegt unter `supabase/migrations/20261209072000_initial_schema.sql`. pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, atomare Rollbacks, Idempotenz und Workspace-Isolation). Beide sind noch nicht auf das Remote-Projekt angewendet bzw. dort ausgeführt.
 
 ## Mandantentrennung / RLS
 - RLS auf allen exponierten Tabellen.
