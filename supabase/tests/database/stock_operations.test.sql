@@ -62,8 +62,8 @@ values (
 
 -- Two distinct, idempotent stock receipts with the same NULL-expiry identity
 -- must merge into one stock item.
-insert into lagerapp_test_context(receipt_a)
-select public.add_stock(
+update lagerapp_test_context
+set receipt_a = public.add_stock(
   workspace_id,
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -71,11 +71,10 @@ select public.add_stock(
   null::date,
   10,
   '10000000-0000-4000-8000-000000000001'
-)
-from lagerapp_test_context;
-
-insert into lagerapp_test_context(receipt_b)
-select public.add_stock(
+);
+  
+update lagerapp_test_context
+set receipt_b = public.add_stock(
   workspace_id,
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -83,8 +82,7 @@ select public.add_stock(
   null::date,
   5,
   '10000000-0000-4000-8000-000000000002'
-)
-from lagerapp_test_context;
+);
 
 select ok(
   (select count(*) = 1
@@ -155,8 +153,8 @@ select lives_ok(
   'destination stock can be pre-seeded'
 );
 
-insert into lagerapp_test_context(transfer_id)
-select public.transfer_stock(
+update lagerapp_test_context
+set transfer_id = public.transfer_stock(
   workspace_id,
   (select id from public.stock_items
    where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -165,8 +163,7 @@ select public.transfer_stock(
   'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   4,
   '10000000-0000-4000-8000-000000000005'
-)
-from lagerapp_test_context;
+;
 
 select is(
   (select quantity from public.stock_items
@@ -228,15 +225,14 @@ set partial_stock_id = (
     and expiry_date is null
 );
 
-insert into lagerapp_test_context(partial_removal_id)
-select public.remove_stock(
+update lagerapp_test_context
+set partial_removal_id = public.remove_stock(
   workspace_id,
   partial_stock_id,
   2,
   '10000000-0000-4000-8000-000000000010',
   'Partial consumption'
-)
-from lagerapp_test_context;
+;
 
 select is(
   (select quantity from public.stock_items
@@ -286,15 +282,14 @@ set full_stock_id = (
     and expiry_date is null
 );
 
-insert into lagerapp_test_context(full_removal_id)
-select public.remove_stock(
+update lagerapp_test_context
+set full_removal_id = public.remove_stock(
   workspace_id,
   full_stock_id,
   3,
   '10000000-0000-4000-8000-000000000012',
   'Full consumption'
-)
-from lagerapp_test_context;
+;
 
 select ok(
   not exists (
