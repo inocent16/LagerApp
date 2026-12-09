@@ -63,22 +63,35 @@ UNIQUE NULLS NOT DISTINCT (workspace_id, location_id, product_id, batch_number, 
 NULL-Ablaufdaten gelten für Eindeutigkeit als gleich. NULL bleibt von einem konkreten Datum verschieden. PostgreSQL-Unterstützung vor Migration prüfen.
 
 ### stock_movements
-Unveränderliche Bewegungshistorie, mindestens:
+Unveränderliche Bewegungshistorie:
 - id UUID PK
 - workspace_id UUID
+- movement_type TEXT ('receipt' oder 'transfer')
 - product_id UUID
+- source_stock_item_id UUID NULL (bei Transfer; Quellposten kann danach gelöscht sein)
 - batch_number TEXT NOT NULL
 - expiry_date DATE NULL
-- from_location_id UUID
-- to_location_id UUID
+- from_location_id UUID NULL (bei receipt NULL)
+- to_location_id UUID NOT NULL
 - quantity NUMERIC(14,3) CHECK (quantity > 0)
 - unit TEXT (Snapshot)
 - actor_user_id UUID
-- idempotency_key UUID/TEXT
+- idempotency_key UUID
 - note TEXT NULL
 - created_at TIMESTAMPTZ
 
-Historische Referenzen so gestalten, dass Archivierung/Löschung von Stammdaten die Historie nicht unbrauchbar macht. Standorte und Produkte bevorzugt archivieren.
+Historische Daten sind Snapshot-Daten. Fremdschlüssel auf Produkt und Standorte sichern Workspace-Konsistenz; Stammdaten werden archiviert statt gelöscht. Der Quellposten selbst erhält bewusst keinen FK, weil ein vollständig geleerter Quellposten entfernt wird.
+
+## Bestandszugang
+Neue Bestände werden ausschließlich über `add_stock` angelegt:
+- Benutzer und Workspace-Mitgliedschaft validieren.
+- Standort und Produkt im Workspace sowie aktiv prüfen.
+- Identität per Advisory Lock serialisieren.
+- Per UNIQUE-Constraint atomar einfügen oder identischen Posten mengenmäßig erhöhen.
+- Zugang als unveränderliche `receipt`-Bewegung protokollieren.
+- Request-Idempotenz über Workspace, Benutzer und Schlüssel sicherstellen.
+
+Direkte INSERT-/UPDATE-Rechte auf Bestandsmengen sind für Client-Rollen nicht vorgesehen.
 
 ## Atomare Umlagerung
 Eine PostgreSQL-RPC-Funktion erledigt alles in einer Transaktion:
@@ -89,13 +102,16 @@ Eine PostgreSQL-RPC-Funktion erledigt alles in einer Transaktion:
 - Zielposten mit identischer Identität finden.
 - Zielmenge atomar erhöhen oder neuen Posten anlegen.
 - Quellmenge reduzieren; bei exakt null Quellposten löschen.
-- Bewegung protokollieren.
+- Bewegung vom Typ `transfer` protokollieren.
 - Idempotenzschlüssel gegen doppelte Wiederholung absichern.
 - Bei Fehler Rollback.
 
 Sperrreihenfolge konsistent halten, Unique Constraint als Race-Condition-Schutz verwenden und parallele Transfers testen.
 
 Bevorzugt SECURITY INVOKER. Privilegierte Ausführung nur nach konkreter Begründung; dann Funktion in nicht exponiertem Schema, festes search_path, strikte auth.uid()- und Mitgliedschaftsprüfung, eingeschränkte EXECUTE-Grants und Security-Review. SECURITY DEFINER niemals pauschal zur Umgehung von RLS verwenden.
+
+## Implementierungsstand der ersten Migration
+Die vorbereitete Migration liegt unter `supabase/migrations/20261209072000_initial_schema.sql`. pgTAP-Grundprüfungen liegen unter `supabase/tests/database/initial_schema.test.sql`. Beide sind noch nicht auf das Remote-Projekt angewendet bzw. dort ausgeführt.
 
 ## Mandantentrennung / RLS
 - RLS auf allen exponierten Tabellen.
