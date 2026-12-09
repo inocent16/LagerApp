@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(41);
+select plan(42);
 
 -- Fixed test identities are safe because the entire test runs in a transaction.
 insert into auth.users (
@@ -259,6 +259,19 @@ select is(
   3.000::numeric,
   'partial removal retry does not deduct twice'
 );
+select ok(
+  exists (
+    select 1 from public.stock_movements
+    where id = (select partial_removal_id from lagerapp_test_context)
+      and movement_type = 'removal'
+      and source_stock_item_id = (select partial_stock_id from lagerapp_test_context)
+      and from_location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      and to_location_id is null
+      and quantity = 2.000
+  ),
+  'partial removal is recorded as an auditable movement'
+);
+
 
 -- Full removal deletes the stock row, but preserves an immutable snapshot.
 select lives_ok(
