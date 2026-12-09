@@ -208,7 +208,7 @@ select is(
 );
 -- Partial removal reduces the existing stock item and is idempotent.
 select lives_ok(
-  $select public.add_stock(
+  $$select public.add_stock(
       (select workspace_id from lagerapp_test_context),
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -216,7 +216,7 @@ select lives_ok(
       null::date,
       5,
       '10000000-0000-4000-8000-000000000009'
-    )$,
+    )$$,
   'stock for partial removal can be received'
 );
 
@@ -266,7 +266,7 @@ select is(
 
 -- Full removal deletes the stock row, but preserves an immutable snapshot.
 select lives_ok(
-  $select public.add_stock(
+  $$select public.add_stock(
       (select workspace_id from lagerapp_test_context),
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -274,7 +274,7 @@ select lives_ok(
       null::date,
       3,
       '10000000-0000-4000-8000-000000000011'
-    )$,
+    )$$,
   'stock for full removal can be received'
 );
 
@@ -337,12 +337,12 @@ select is(
 );
 
 select throws_ok(
-  $select public.remove_stock(
+  $$select public.remove_stock(
       (select workspace_id from lagerapp_test_context),
       (select partial_stock_id from lagerapp_test_context),
       4,
       '10000000-0000-4000-8000-000000000013'
-    )$,
+    )$$,
   '22003',
   'Insufficient stock',
   'removal cannot exceed the available quantity'
@@ -363,7 +363,7 @@ select is(
 
 
 select throws_ok(
-  $select public.transfer_stock(
+  $$select public.transfer_stock(
       (select workspace_id from lagerapp_test_context),
       (select id from public.stock_items
        where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -372,7 +372,7 @@ select throws_ok(
       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
       999,
       '10000000-0000-4000-8000-000000000006'
-    )$,
+    )$$,
   '22003',
   'Insufficient stock',
   'insufficient stock is rejected'
@@ -488,7 +488,7 @@ select is(
 );
 
 select throws_ok(
-  $select public.transfer_stock(
+  $$select public.transfer_stock(
       (select workspace_id from lagerapp_test_context),
       (select id from public.stock_items
        where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -496,18 +496,18 @@ select throws_ok(
       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
       1,
       '10000000-0000-4000-8000-000000000008'
-    )$,
+    )$$,
   '42501',
   'Workspace access denied',
   'non-member cannot transfer stock in another workspace'
 );
 select throws_ok(
-  $select public.remove_stock(
+  $$select public.remove_stock(
       (select workspace_id from lagerapp_test_context),
       (select partial_stock_id from lagerapp_test_context),
       1,
       '10000000-0000-4000-8000-000000000014'
-    )$,
+    )$$,
   '42501',
   'Workspace access denied',
   'non-member cannot remove stock from another workspace'
