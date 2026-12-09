@@ -398,6 +398,15 @@ begin
     raise exception using errcode = '22003', message = 'Insufficient stock';
   end if;
 
+  -- Lock both location rows in a deterministic order so they cannot be
+  -- archived concurrently while this transfer is being committed.
+  perform 1
+  from public.locations l
+  where l.workspace_id = p_workspace_id
+    and l.id in (v_source.location_id, p_to_location_id)
+  order by l.id
+  for share;
+
   if not exists (
     select 1 from public.locations l
     where l.id = v_source.location_id
@@ -416,7 +425,8 @@ begin
   from public.products p
   where p.id = v_source.product_id
     and p.workspace_id = p_workspace_id
-    and p.is_active;
+    and p.is_active
+  for share;
 
   if v_unit is null then
     raise exception using errcode = '22023', message = 'Product is missing or archived';
@@ -528,7 +538,20 @@ begin
     return v_existing.id;
   end if;
 
-  if not exists (
+  -- Acquire the same identity lock used by transfers before row locks.
+  -- This keeps receipt/transfer lock ordering consistent.
+  v_lock := pg_catalog.hashtextextended(
+    pg_catalog.jsonb_build_array(
+      p_workspace_id, p_location_id, p_product_id, btrim(p_batch_number), p_expiry_date
+    )::text, 0
+  );
+  perform pg_catalog.pg_advisory_xact_lock(v_lock);
+
+  perform 1
+  from public.locations l
+  where l.id = p_location_id and l.workspace_id = p_workspace_id
+  for share;
+  if not found or not exists (
     select 1 from public.locations l
     where l.id = p_location_id and l.workspace_id = p_workspace_id and l.is_active
   ) then
@@ -537,17 +560,11 @@ begin
 
   select p.unit into v_unit
   from public.products p
-  where p.id = p_product_id and p.workspace_id = p_workspace_id and p.is_active;
+  where p.id = p_product_id and p.workspace_id = p_workspace_id and p.is_active
+  for share;
   if v_unit is null then
     raise exception using errcode = '22023', message = 'Product is missing or archived';
   end if;
-
-  v_lock := pg_catalog.hashtextextended(
-    pg_catalog.jsonb_build_array(
-      p_workspace_id, p_location_id, p_product_id, btrim(p_batch_number), p_expiry_date
-    )::text, 0
-  );
-  perform pg_catalog.pg_advisory_xact_lock(v_lock);
 
   insert into public.stock_items(
     workspace_id, location_id, product_id, batch_number, expiry_date, quantity
