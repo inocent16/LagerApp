@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(19);
+select plan(20);
 
 -- Core schema
 select has_table('public', 'workspaces', 'workspaces table exists');
