@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(23);
+select plan(25);
 
 -- Fixed test identities are safe because the entire test runs in a transaction.
 insert into auth.users (
@@ -204,7 +204,7 @@ select is(
 );
 
 select throws_ok(
-  $$select public.transfer_stock(
+  $select public.transfer_stock(
       (select workspace_id from lagerapp_test_context),
       (select id from public.stock_items
        where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -213,10 +213,25 @@ select throws_ok(
       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
       999,
       '10000000-0000-4000-8000-000000000006'
-    )$$,
+    )$,
   '22003',
   'Insufficient stock',
   'insufficient stock is rejected'
+);
+
+select is(
+  (select count(*) from public.stock_movements),
+  5::bigint,
+  'failed transfer leaves no partial movement record'
+);
+
+select is(
+  (select quantity from public.stock_items
+   where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+     and batch_number = 'LOT-A'
+     and expiry_date is null),
+  11.000::numeric,
+  'failed transfer leaves the source quantity unchanged'
 );
 
 select throws_ok(
