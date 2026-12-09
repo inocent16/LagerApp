@@ -27,3 +27,6 @@ Status: Accepted. Wenige Klicks, Standortübersicht als Einstieg. Medizinische P
 
 ## ADR-009: Bestandszugang und Mengenänderungen über RPC
 Status: Accepted. Neue Bestände werden über eine idempotente `add_stock`-RPC angelegt; gleiche Identitäten am selben Standort werden atomar zusammengeführt. Zugänge und Umlagerungen werden als unveränderliche Bewegungen (`receipt` / `transfer`) protokolliert. Direkte Client-Updates an Bestandsmengen und direkte Schreibzugriffe auf die Bewegungshistorie sind gesperrt.
+
+## ADR-010: V0.1-Basisrechte
+Status: Accepted. Alle Workspace-Mitglieder dürfen in V0.1 Standorte und Produkte pflegen sowie Bestandszugänge und Umlagerungen ausführen. Nur Owner und Admins dürfen Workspace-Stammdaten ändern und Mitgliedschaften verwalten. Granulare Berechtigungen bleiben einer späteren Ausbaustufe vorbehalten.
