@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(22);
 
 -- Core schema
 select has_table('public', 'workspaces', 'workspaces table exists');
@@ -87,6 +87,15 @@ select ok(
   'anon cannot execute the stock intake RPC'
 );
 
+select ok(
+  not has_function_privilege(
+    'anon',
+    'public.remove_stock(uuid,uuid,numeric,uuid,text)',
+    'execute'
+  ),
+  'anon cannot execute the stock removal RPC'
+);
+
 -- Public wrappers must remain SECURITY INVOKER.
 select ok(
   (select not p.prosecdef
@@ -100,6 +109,13 @@ select ok(
    from pg_proc p
    where p.oid = 'public.add_stock(uuid,uuid,uuid,text,date,numeric,uuid,text)'::regprocedure),
   'stock intake wrapper is SECURITY INVOKER'
+);
+
+select ok(
+  (select not p.prosecdef
+   from pg_proc p
+   where p.oid = 'public.remove_stock(uuid,uuid,numeric,uuid,text)'::regprocedure),
+  'stock removal wrapper is SECURITY INVOKER'
 );
 
 select ok(
