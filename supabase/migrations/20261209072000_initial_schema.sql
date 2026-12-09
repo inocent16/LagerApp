@@ -7,29 +7,25 @@ create schema if not exists private;
 revoke all on schema private from public, anon;
 grant usage on schema private to authenticated;
 
--- Supabase changed the default exposure of newly-created public tables in 2026.
--- Do not depend on project-level defaults: explicitly make future objects private.
+-- Explicitly opt out of broad default grants for objects created by the
+-- migration owner. The postgres role owns this migration; supabase_admin is
+-- not assumable by postgres on this project.
 alter default privileges for role postgres in schema public
   revoke all on tables from anon, authenticated, service_role;
 alter default privileges for role postgres in schema public
   revoke all on sequences from anon, authenticated, service_role;
 alter default privileges for role postgres in schema public
   revoke execute on functions from public, anon, authenticated, service_role;
-  revoke all on tables from anon, authenticated, service_role;
-  revoke all on sequences from anon, authenticated, service_role;
+
 -- Schema-scoped revokes do not remove PostgreSQL's global PUBLIC EXECUTE
 -- default for functions, so revoke that separately for the migration owner.
 alter default privileges for role postgres
   revoke execute on functions from public;
-  revoke execute on functions from public;
-  revoke execute on functions from public, anon, authenticated, service_role;
-alter default privileges for role postgres in schema private
-  revoke all on tables from public, anon, authenticated, service_role;
-alter default privileges for role postgres in schema private
-  revoke execute on functions from public, anon, authenticated, service_role;
-  revoke all on tables from public, anon, authenticated, service_role;
-  revoke execute on functions from public, anon, authenticated, service_role;
 
+alter default privileges for role postgres in schema private
+  revoke all on tables from public, anon, authenticated, service_role;
+alter default privileges for role postgres in schema private
+  revoke execute on functions from public, anon, authenticated, service_role;
 create table public.workspaces (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(btrim(name)) between 1 and 120),
