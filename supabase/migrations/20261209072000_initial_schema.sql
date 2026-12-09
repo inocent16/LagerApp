@@ -443,12 +443,11 @@ language plpgsql
 security definer
 set search_path = pg_catalog
 set row_security = off
-as $
+as $function$
 declare
   v_actor_id uuid := auth.uid();
   v_existing public.stock_movements%rowtype;
   v_unit text;
-  v_stock_item_id uuid;
   v_movement_id uuid;
   v_lock bigint;
 begin
@@ -526,7 +525,7 @@ begin
   do update set
     quantity = public.stock_items.quantity + excluded.quantity,
     updated_at = pg_catalog.now()
-  returning id into v_stock_item_id;
+  ;
 
   insert into public.stock_movements(
     workspace_id, movement_type, product_id, source_stock_item_id, batch_number, expiry_date,
@@ -540,7 +539,7 @@ begin
 
   return v_movement_id;
 end;
-$;
+$function$;
 
 -- Only these invoker wrappers are exposed through the Data API.
 create or replace function public.create_workspace(p_name text)
@@ -566,12 +565,12 @@ returns uuid
 language sql
 security invoker
 set search_path = pg_catalog
-as $
+as $function$
   select private.add_stock(
     p_workspace_id, p_location_id, p_product_id, p_batch_number,
     p_expiry_date, p_quantity, p_idempotency_key, p_note
   );
-$;
+$function$;
 
 create or replace function public.transfer_stock(
   p_workspace_id uuid,
