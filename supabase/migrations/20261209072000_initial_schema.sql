@@ -124,7 +124,7 @@ create table public.stock_movements (
   expiry_date date,
   from_location_id uuid,
   to_location_id uuid,
-  quantity numeric(14,3) not null check (quantity > 0),
+  quantity numeric(14,3) not null check (quantity > 0 and quantity <> 'NaN'::numeric),
   unit text not null check (char_length(btrim(unit)) between 1 and 24),
   actor_user_id uuid not null,
   idempotency_key uuid not null,
@@ -509,7 +509,7 @@ begin
   if p_source_stock_item_id is null or p_idempotency_key is null then
     raise exception using errcode = '22023', message = 'Required removal parameter is missing';
   end if;
-  if p_quantity is null or p_quantity <= 0 or p_quantity <> round(p_quantity, 3) then
+  if p_quantity is null or p_quantity = 'NaN'::numeric or p_quantity <= 0 or p_quantity <> round(p_quantity, 3) then
     raise exception using errcode = '22023', message = 'Quantity must be positive with at most 3 decimal places';
   end if;
   if p_note is not null and char_length(p_note) > 1000 then
@@ -650,7 +650,7 @@ begin
      or p_batch_number is null or char_length(btrim(p_batch_number)) not between 1 and 120 then
     raise exception using errcode = '22023', message = 'Invalid stock identity or required parameter';
   end if;
-  if p_quantity is null or p_quantity <= 0 or p_quantity <> round(p_quantity, 3) then
+  if p_quantity is null or p_quantity = 'NaN'::numeric or p_quantity <= 0 or p_quantity <> round(p_quantity, 3) then
     raise exception using errcode = '22023', message = 'Quantity must be positive with at most 3 decimal places';
   end if;
   if p_note is not null and char_length(p_note) > 1000 then
