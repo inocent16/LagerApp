@@ -1,0 +1,25 @@
+# LagerApp – Architecture Decision Records
+
+## ADR-001: Standort besitzt den Materialposten
+Status: Accepted. Materialposten sind standortgebundene Bestandsdatensätze. Keine globale Chargenentität als Bestandsinhaber. Identische Posten an zwei Standorten sind zwei Datensätze.
+
+## ADR-002: Identitätsmerkmale
+Status: Accepted. Identität: Standort + Produkt + Chargennummer + optionales Ablaufdatum. Chargennummer Pflicht, Ablaufdatum optional. Zwei NULL-Ablaufdaten sind gleich; NULL und konkretes Datum sind verschieden.
+
+## ADR-003: Flache Standortstruktur
+Status: Accepted. Standorte sind eine flache Liste ohne Gebäude-/Raum-/Schrank-Hierarchie in V0.1.
+
+## ADR-004: Automatische Zusammenführung bei Umlagerung
+Status: Accepted. Gleiche Produkt-/Chargen-/Ablaufdatum-Identität am Ziel: Menge addieren. Sonst Zielposten anlegen. Quelle reduzieren. Alles atomar und protokolliert.
+
+## ADR-005: Ablaufdatum optional
+Status: Accepted. Posten dürfen ohne Ablaufdatum existieren.
+
+## ADR-006: Tech-Stack
+Status: Accepted, konkrete Paketversionen vor Scaffold verifizieren. SolidJS 2.x, Solid Start-Mode auf Vite, offizieller Solid Router 2.x, TypeScript, Supabase PostgreSQL/Auth, Zod, Vitest, Playwright. TanStack Query zunächst nicht aufnehmen.
+
+## ADR-007: Mandantenfähigkeit
+Status: Accepted. Workspacebezogene Daten und Mitgliedschaften. RLS auf exponierten Tabellen verpflichtend und getestet.
+
+## ADR-008: Modularität und UX
+Status: Accepted. Wenige Klicks, Standortübersicht als Einstieg. Medizinische Produkte als wichtiger, aber nicht ausschließlicher Anwendungsfall. Optionale Erweiterungen modular; Chargenverwaltung ist Kernfunktion.
