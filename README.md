@@ -4,7 +4,7 @@ Standortbasiertes Bestands- und Chargenverwaltungssystem. LagerApp verwaltet Pro
 
 ## Projektstatus
 
-- Aktuell: Architektur- und Spezifikationsphase
+- Aktuell: Datenbankschema vorbereitet, Review und lokale Tests ausstehend
 - Zielversion: V0.1 – Kernbestand mit Chargenverwaltung und atomaren Umlagerungen
 - Tech-Stack: SolidJS 2.x / Solid Start-Mode, TypeScript, Supabase PostgreSQL und Auth
 - Verbindliche Details: [DEVNOTES](docs/DEVNOTES.md)
@@ -28,4 +28,4 @@ Chargen sind Eigenschaften standortgebundener Materialposten und keine globalen,
 
 ## Status Infrastruktur
 
-Das GitHub-Repository ist initialisiert. Ein Supabase-Projekt muss noch angelegt und dem richtigen Workspace/Organisation zugeordnet werden, bevor Datenbankmigrationen angewendet werden.
+Das GitHub-Repository und das Supabase-Projekt (Frankfurt, PostgreSQL 17) sind eingerichtet. Die erste Migration liegt auf dem Feature-Branch `feat/initial-database-migration`; sie wurde noch nicht auf Supabase angewendet. Vor dem Deployment sind lokale Migrationstests und ein SQL-/Security-Review erforderlich.
