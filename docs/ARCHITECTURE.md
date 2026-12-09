@@ -1,0 +1,115 @@
+# LagerApp – Architektur
+
+Stand: 2026-12-09. Zielarchitektur beschlossen; konkrete Paketversionen und APIs vor Scaffold gegen aktuelle offizielle Releases prüfen.
+
+## Stack
+- SolidJS 2.x
+- Solid Start-Mode auf Vite für Fullstack/SSR
+- Offizieller Solid Router 2.x
+- TypeScript
+- Supabase PostgreSQL und Supabase Auth
+- Server-Funktionen mit gekapselter Supabase-SSR-Integration über @supabase/ssr
+- Zod, Vitest, Playwright und pgTAP/Supabase CLI
+
+TanStack Start wird nicht als Solid-2-Framework vorausgesetzt. TanStack Query wird in V0.1 nicht zusätzlich eingeführt; asynchrone Datenzugriffe sollen zunächst über Solid-Start-/Router-Mechanismen laufen. Konkrete Release-Kompatibilität vor Scaffold prüfen, Paketversionen pinnen und Lockfile committen.
+
+## Datenmodell
+
+### workspaces
+- id UUID PK
+- name TEXT NOT NULL
+- created_at TIMESTAMPTZ
+
+### workspace_members
+- workspace_id UUID
+- user_id UUID (auth.users)
+- role TEXT (owner/admin/member)
+- created_at TIMESTAMPTZ
+- PK (workspace_id, user_id)
+
+### locations
+- id UUID PK
+- workspace_id UUID
+- name TEXT NOT NULL
+- code TEXT NULL
+- is_active BOOLEAN NOT NULL DEFAULT true
+- created_at, updated_at
+- Flach, ohne Parent-Feld.
+
+### products
+- id UUID PK
+- workspace_id UUID
+- name TEXT NOT NULL
+- manufacturer TEXT NULL
+- description TEXT NULL
+- unit TEXT NOT NULL
+- created_at, updated_at
+
+### stock_items
+- id UUID PK
+- workspace_id UUID
+- location_id UUID
+- product_id UUID
+- batch_number TEXT NOT NULL
+- expiry_date DATE NULL
+- quantity NUMERIC(14,3) NOT NULL CHECK (quantity > 0)
+- created_at, updated_at
+
+Location und Product müssen zum selben Workspace gehören. Dies mit zusammengesetzten Unique-/Foreign-Key-Constraints oder gleichwertiger Datenbankintegrität sicherstellen.
+
+Identitätsconstraint:
+UNIQUE NULLS NOT DISTINCT (workspace_id, location_id, product_id, batch_number, expiry_date)
+
+NULL-Ablaufdaten gelten für Eindeutigkeit als gleich. NULL bleibt von einem konkreten Datum verschieden. PostgreSQL-Unterstützung vor Migration prüfen.
+
+### stock_movements
+Unveränderliche Bewegungshistorie, mindestens:
+- id UUID PK
+- workspace_id UUID
+- product_id UUID
+- batch_number TEXT NOT NULL
+- expiry_date DATE NULL
+- from_location_id UUID
+- to_location_id UUID
+- quantity NUMERIC(14,3) CHECK (quantity > 0)
+- unit TEXT (Snapshot)
+- actor_user_id UUID
+- idempotency_key UUID/TEXT
+- note TEXT NULL
+- created_at TIMESTAMPTZ
+
+Historische Referenzen so gestalten, dass Archivierung/Löschung von Stammdaten die Historie nicht unbrauchbar macht. Standorte und Produkte bevorzugt archivieren.
+
+## Atomare Umlagerung
+Eine PostgreSQL-RPC-Funktion erledigt alles in einer Transaktion:
+- Benutzer und Workspace-Mitgliedschaft/Rolle validieren.
+- Quell-/Zielstandort im selben Workspace und aktiv prüfen; Quelle != Ziel.
+- Quellposten anhand Standort, Produkt, Charge, Ablaufdatum finden und FOR UPDATE sperren.
+- Menge validieren.
+- Zielposten mit identischer Identität finden.
+- Zielmenge atomar erhöhen oder neuen Posten anlegen.
+- Quellmenge reduzieren; bei exakt null Quellposten löschen.
+- Bewegung protokollieren.
+- Idempotenzschlüssel gegen doppelte Wiederholung absichern.
+- Bei Fehler Rollback.
+
+Sperrreihenfolge konsistent halten, Unique Constraint als Race-Condition-Schutz verwenden und parallele Transfers testen.
+
+Bevorzugt SECURITY INVOKER. Privilegierte Ausführung nur nach konkreter Begründung; dann Funktion in nicht exponiertem Schema, festes search_path, strikte auth.uid()- und Mitgliedschaftsprüfung, eingeschränkte EXECUTE-Grants und Security-Review. SECURITY DEFINER niemals pauschal zur Umgehung von RLS verwenden.
+
+## Mandantentrennung / RLS
+- RLS auf allen exponierten Tabellen.
+- Workspace-Mitgliedschaft und erforderliche Rolle in jeder Policy prüfen.
+- TO authenticated allein ist keine ausreichende Autorisierung.
+- UPDATE-Policies benötigen USING und WITH CHECK.
+- Keine Autorisierung anhand user_metadata.
+- Views später mit security_invoker oder anderweitig sicher kapseln.
+- Data-API-Grants getrennt von RLS prüfen.
+- Fremd-Workspace-Zugriffe in Tests negativ prüfen.
+
+## Vorgeschlagene Struktur
+src/routes, src/components, src/features/locations, products, stock, movements, src/lib/supabase, validation, permissions, types.  
+supabase/migrations und supabase/tests.
+
+## Umsetzungsregeln
+Keine Secrets im Repository. .env.example nur mit Variablennamen/Platzhaltern. Paketversionen pinnen, Lockfile und generierte DB-Typen committen. Kritische Geschäftslogik nicht nur im Client implementieren.
