@@ -115,7 +115,7 @@ Die vorbereitete Migration liegt unter `supabase/migrations/20261209072000_initi
 
 ## Mandantentrennung / RLS
 - RLS auf allen exponierten Tabellen.
-- Workspace-Mitgliedschaft und erforderliche Rolle in jeder Policy prüfen.
+- Workspace-Mitgliedschaft und erforderliche Rolle in jeder Policy prüfen.\n- V0.1: alle Mitglieder pflegen Standorte/Produkte und buchen Bestand; Owner/Admin verwalten Workspace und Mitgliedschaften. Feinere Rechte folgen später.
 - TO authenticated allein ist keine ausreichende Autorisierung.
 - UPDATE-Policies benötigen USING und WITH CHECK.
 - Keine Autorisierung anhand user_metadata.
