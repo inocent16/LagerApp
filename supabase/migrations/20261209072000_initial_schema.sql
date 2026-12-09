@@ -112,10 +112,11 @@ create table public.stock_movements (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete restrict,
   product_id uuid not null,
-  source_stock_item_id uuid not null,
+  movement_type text not null check (movement_type in ('receipt', 'transfer')),
+  source_stock_item_id uuid,
   batch_number text not null,
   expiry_date date,
-  from_location_id uuid not null,
+  from_location_id uuid,
   to_location_id uuid not null,
   quantity numeric(14,3) not null check (quantity > 0),
   unit text not null check (char_length(btrim(unit)) between 1 and 24),
@@ -123,8 +124,16 @@ create table public.stock_movements (
   idempotency_key uuid not null,
   note text check (note is null or char_length(note) <= 1000),
   created_at timestamptz not null default now(),
-  constraint stock_movements_different_locations
-    check (from_location_id <> to_location_id),
+  constraint stock_movements_shape_check check (
+    (movement_type = 'receipt'
+      and source_stock_item_id is null
+      and from_location_id is null)
+    or
+    (movement_type = 'transfer'
+      and source_stock_item_id is not null
+      and from_location_id is not null
+      and from_location_id <> to_location_id)
+  ),
   constraint stock_movements_product_workspace_fk
     foreign key (workspace_id, product_id)
     references public.products(workspace_id, id) on delete restrict,
@@ -294,7 +303,8 @@ begin
     and idempotency_key = p_idempotency_key;
 
   if found then
-    if v_existing.source_stock_item_id <> p_source_stock_item_id
+    if v_existing.movement_type <> 'transfer'
+       or v_existing.source_stock_item_id <> p_source_stock_item_id
        or v_existing.to_location_id <> p_to_location_id
        or v_existing.quantity <> p_quantity
        or v_existing.note is distinct from p_note then
@@ -401,12 +411,12 @@ begin
   end if;
 
   insert into public.stock_movements(
-    workspace_id, product_id, source_stock_item_id, batch_number, expiry_date,
+    workspace_id, movement_type, product_id, source_stock_item_id, batch_number, expiry_date,
     from_location_id, to_location_id, quantity, unit, actor_user_id,
     idempotency_key, note
   )
   values (
-    p_workspace_id, v_source.product_id, v_source.id, v_source.batch_number,
+    p_workspace_id, 'transfer', v_source.product_id, v_source.id, v_source.batch_number,
     v_source.expiry_date, v_source.location_id, p_to_location_id,
     p_quantity, v_unit, v_actor_id, p_idempotency_key, p_note
   )
@@ -415,6 +425,122 @@ begin
   return v_movement_id;
 end;
 $$;
+
+-- Add/receive stock through an audited, idempotent RPC. Existing stock with
+-- the same location/product/batch/expiry identity is merged atomically.
+create or replace function private.add_stock(
+  p_workspace_id uuid,
+  p_location_id uuid,
+  p_product_id uuid,
+  p_batch_number text,
+  p_expiry_date date,
+  p_quantity numeric,
+  p_idempotency_key uuid,
+  p_note text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_catalog
+set row_security = off
+as $
+declare
+  v_actor_id uuid := auth.uid();
+  v_existing public.stock_movements%rowtype;
+  v_unit text;
+  v_stock_item_id uuid;
+  v_movement_id uuid;
+  v_lock bigint;
+begin
+  if v_actor_id is null then
+    raise exception using errcode = '28000', message = 'Authentication required';
+  end if;
+  if not private.is_workspace_member(p_workspace_id) then
+    raise exception using errcode = '42501', message = 'Workspace access denied';
+  end if;
+  if p_location_id is null or p_product_id is null or p_idempotency_key is null
+     or p_batch_number is null or char_length(btrim(p_batch_number)) not between 1 and 120 then
+    raise exception using errcode = '22023', message = 'Invalid stock identity or required parameter';
+  end if;
+  if p_quantity is null or p_quantity <= 0 or p_quantity <> round(p_quantity, 3) then
+    raise exception using errcode = '22023', message = 'Quantity must be positive with at most 3 decimal places';
+  end if;
+  if p_note is not null and char_length(p_note) > 1000 then
+    raise exception using errcode = '22023', message = 'Note must not exceed 1000 characters';
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      pg_catalog.jsonb_build_array(p_workspace_id, v_actor_id, p_idempotency_key)::text, 0
+    )
+  );
+
+  select * into v_existing
+  from public.stock_movements
+  where workspace_id = p_workspace_id
+    and actor_user_id = v_actor_id
+    and idempotency_key = p_idempotency_key;
+
+  if found then
+    if v_existing.movement_type <> 'receipt'
+       or v_existing.to_location_id <> p_location_id
+       or v_existing.product_id <> p_product_id
+       or v_existing.batch_number <> btrim(p_batch_number)
+       or v_existing.expiry_date is distinct from p_expiry_date
+       or v_existing.quantity <> p_quantity
+       or v_existing.note is distinct from p_note then
+      raise exception using errcode = '22023',
+        message = 'Idempotency key was already used with a different stock request';
+    end if;
+    return v_existing.id;
+  end if;
+
+  if not exists (
+    select 1 from public.locations l
+    where l.id = p_location_id and l.workspace_id = p_workspace_id and l.is_active
+  ) then
+    raise exception using errcode = '22023', message = 'Location is missing or archived';
+  end if;
+
+  select p.unit into v_unit
+  from public.products p
+  where p.id = p_product_id and p.workspace_id = p_workspace_id and p.is_active;
+  if v_unit is null then
+    raise exception using errcode = '22023', message = 'Product is missing or archived';
+  end if;
+
+  v_lock := pg_catalog.hashtextextended(
+    pg_catalog.jsonb_build_array(
+      p_workspace_id, p_location_id, p_product_id, btrim(p_batch_number), p_expiry_date
+    )::text, 0
+  );
+  perform pg_catalog.pg_advisory_xact_lock(v_lock);
+
+  insert into public.stock_items(
+    workspace_id, location_id, product_id, batch_number, expiry_date, quantity
+  )
+  values (
+    p_workspace_id, p_location_id, p_product_id, btrim(p_batch_number), p_expiry_date, p_quantity
+  )
+  on conflict on constraint stock_items_identity_unique
+  do update set
+    quantity = public.stock_items.quantity + excluded.quantity,
+    updated_at = pg_catalog.now()
+  returning id into v_stock_item_id;
+
+  insert into public.stock_movements(
+    workspace_id, movement_type, product_id, source_stock_item_id, batch_number, expiry_date,
+    from_location_id, to_location_id, quantity, unit, actor_user_id, idempotency_key, note
+  )
+  values (
+    p_workspace_id, 'receipt', p_product_id, null, btrim(p_batch_number), p_expiry_date,
+    null, p_location_id, p_quantity, v_unit, v_actor_id, p_idempotency_key, p_note
+  )
+  returning id into v_movement_id;
+
+  return v_movement_id;
+end;
+$;
 
 -- Only these invoker wrappers are exposed through the Data API.
 create or replace function public.create_workspace(p_name text)
@@ -425,6 +551,27 @@ set search_path = pg_catalog
 as $$
   select private.create_workspace(p_name);
 $$;
+
+create or replace function public.add_stock(
+  p_workspace_id uuid,
+  p_location_id uuid,
+  p_product_id uuid,
+  p_batch_number text,
+  p_expiry_date date,
+  p_quantity numeric,
+  p_idempotency_key uuid,
+  p_note text default null
+)
+returns uuid
+language sql
+security invoker
+set search_path = pg_catalog
+as $
+  select private.add_stock(
+    p_workspace_id, p_location_id, p_product_id, p_batch_number,
+    p_expiry_date, p_quantity, p_idempotency_key, p_note
+  );
+$;
 
 create or replace function public.transfer_stock(
   p_workspace_id uuid,
@@ -521,20 +668,6 @@ create policy stock_items_select_member
 on public.stock_items for select to authenticated
 using ((select private.is_workspace_member(workspace_id)));
 
-create policy stock_items_insert_member
-on public.stock_items for insert to authenticated
-with check (
-  (select private.is_workspace_member(workspace_id))
-  and exists (
-    select 1 from public.locations l
-    where l.id = location_id and l.workspace_id = stock_items.workspace_id and l.is_active
-  )
-  and exists (
-    select 1 from public.products p
-    where p.id = product_id and p.workspace_id = stock_items.workspace_id and p.is_active
-  )
-);
-
 create policy stock_movements_select_member
 on public.stock_movements for select to authenticated
 using ((select private.is_workspace_member(workspace_id)));
@@ -548,7 +681,7 @@ grant select, insert on public.locations to authenticated;
 grant update (name, code, is_active) on public.locations to authenticated;
 grant select, insert on public.products to authenticated;
 grant update (name, manufacturer, description, unit, is_active) on public.products to authenticated;
-grant select, insert on public.stock_items to authenticated;
+grant select on public.stock_items to authenticated;
 -- Stock quantities are changed only by privileged, audited RPC operations.
 -- Direct UPDATE is intentionally not granted in V0.1.
 grant select on public.stock_movements to authenticated;
@@ -563,17 +696,25 @@ revoke all on function private.has_workspace_role(uuid, text[]) from public, ano
 revoke all on function private.create_workspace(text) from public, anon;
 revoke all on function private.transfer_stock(uuid, uuid, uuid, numeric, uuid, text)
   from public, anon;
+revoke all on function private.add_stock(uuid, uuid, uuid, text, date, numeric, uuid, text)
+  from public, anon;
 
 grant execute on function private.is_workspace_member(uuid) to authenticated;
 grant execute on function private.has_workspace_role(uuid, text[]) to authenticated;
 grant execute on function private.create_workspace(text) to authenticated;
 grant execute on function private.transfer_stock(uuid, uuid, uuid, numeric, uuid, text)
   to authenticated;
+grant execute on function private.add_stock(uuid, uuid, uuid, text, date, numeric, uuid, text)
+  to authenticated;
 
 revoke all on function public.create_workspace(text) from public, anon;
 revoke all on function public.transfer_stock(uuid, uuid, uuid, numeric, uuid, text)
   from public, anon;
+revoke all on function public.add_stock(uuid, uuid, uuid, text, date, numeric, uuid, text)
+  from public, anon;
 grant execute on function public.create_workspace(text) to authenticated;
+grant execute on function public.add_stock(uuid, uuid, uuid, text, date, numeric, uuid, text)
+  to authenticated;
 grant execute on function public.transfer_stock(uuid, uuid, uuid, numeric, uuid, text)
   to authenticated;
 
