@@ -133,7 +133,8 @@ create table public.stock_movements (
   constraint stock_movements_shape_check check (
     (movement_type = 'receipt'
       and source_stock_item_id is null
-      and from_location_id is null)
+      and from_location_id is null
+      and to_location_id is not null)
     or
     (movement_type = 'transfer'
       and source_stock_item_id is not null
