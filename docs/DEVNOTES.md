@@ -59,7 +59,7 @@ Jede Bestandsbewegung (Zugang, Umlagerung oder Entnahme) protokolliert Produkt, 
 - Supabase Auth und Workspace-Mitgliedschaften.
 - RLS auf allen Tabellen im exponierten Schema.
 - Workspace-Autorisierung zusätzlich zur Authentifizierung.
-- V0.1-Basisrechte: alle Mitglieder dürfen Standorte/Produkte pflegen sowie Bestandszugänge und Umlagerungen ausführen; Owner/Admin verwalten Workspace und Mitgliedschaften.
+- V0.1-Basisrechte: alle Mitglieder dürfen Standorte/Produkte pflegen sowie Bestandszugänge, Umlagerungen und Entnahmen ausführen; Owner/Admin verwalten Workspace und Mitgliedschaften.
 - Keine Autorisierung auf Basis editierbarer User-Metadata.
 - Keine Service-Role-/Secret-Keys im Browser.
 - Kritische Bestandsoperationen nur über abgesicherte serverseitige Funktionen/RPCs.
