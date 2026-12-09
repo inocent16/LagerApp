@@ -66,13 +66,13 @@ NULL-Ablaufdaten gelten für Eindeutigkeit als gleich. NULL bleibt von einem kon
 Unveränderliche Bewegungshistorie:
 - id UUID PK
 - workspace_id UUID
-- movement_type TEXT ('receipt' oder 'transfer')
+- movement_type TEXT ('receipt', 'transfer' oder 'removal')
 - product_id UUID
-- source_stock_item_id UUID NULL (bei Transfer; Quellposten kann danach gelöscht sein)
+- source_stock_item_id UUID NULL (bei Transfer und Entnahme; Quellposten kann danach gelöscht sein)
 - batch_number TEXT NOT NULL
 - expiry_date DATE NULL
 - from_location_id UUID NULL (bei receipt NULL)
-- to_location_id UUID NOT NULL
+- to_location_id UUID NULL (bei Entnahme NULL)
 - quantity NUMERIC(14,3) CHECK (quantity > 0)
 - unit TEXT (Snapshot)
 - actor_user_id UUID
@@ -93,6 +93,18 @@ Neue Bestände werden ausschließlich über `add_stock` angelegt:
 
 Direkte INSERT-/UPDATE-Rechte auf Bestandsmengen sind für Client-Rollen nicht vorgesehen.
 
+## Bestandsentnahme
+Eine PostgreSQL-RPC-Funktion `remove_stock` bucht eine Entnahme atomar:
+- Benutzer und Workspace-Mitgliedschaft prüfen.
+- Quellposten sperren und verfügbare Menge prüfen.
+- Teilentnahme: Menge reduzieren.
+- Vollständige Entnahme: Materialposten bei exakt erreichter Menge null löschen.
+- Eine unveränderliche `removal`-Bewegung mit Produkt, Charge, Ablaufdatum, Standort, Menge, Einheit, Benutzer und Quellposten-ID speichern.
+- Idempotenzschlüssel gegen doppelte Wiederholung absichern.
+- Bei Fehler vollständig zurückrollen.
+
+Die Entnahme ist auch für bereits archivierte Standorte oder Produkte zulässig, damit vorhandene Bestände abgebaut werden können. Die Bewegungs-Snapshotdaten bleiben nach dem Löschen des Materialpostens erhalten.
+
 ## Atomare Umlagerung
 Eine PostgreSQL-RPC-Funktion erledigt alles in einer Transaktion:
 - Benutzer und Workspace-Mitgliedschaft/Rolle validieren.
@@ -111,11 +123,12 @@ Sperrreihenfolge konsistent halten, Unique Constraint als Race-Condition-Schutz 
 Bevorzugt SECURITY INVOKER. Privilegierte Ausführung nur nach konkreter Begründung; dann Funktion in nicht exponiertem Schema, festes search_path, strikte auth.uid()- und Mitgliedschaftsprüfung, eingeschränkte EXECUTE-Grants und Security-Review. SECURITY DEFINER niemals pauschal zur Umgehung von RLS verwenden.
 
 ## Implementierungsstand der ersten Migration
-Die vorbereitete Migration liegt unter `supabase/migrations/20261209072000_initial_schema.sql`. pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, atomare Rollbacks, Idempotenz und Workspace-Isolation). Beide sind noch nicht auf das Remote-Projekt angewendet bzw. dort ausgeführt.
+Die vorbereitete Migration liegt unter `supabase/migrations/20261209072000_initial_schema.sql`. pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, Teil-/Vollentnahme mit Löschung des leeren Postens, atomare Umlagerungs-Rollbacks, Idempotenz und Workspace-Isolation). Beide sind noch nicht auf das Remote-Projekt angewendet bzw. dort ausgeführt.
 
 ## Mandantentrennung / RLS
 - RLS auf allen exponierten Tabellen.
-- Workspace-Mitgliedschaft und erforderliche Rolle in jeder Policy prüfen.\n- V0.1: alle Mitglieder pflegen Standorte/Produkte und buchen Bestand; Owner/Admin verwalten Workspace und Mitgliedschaften. Feinere Rechte folgen später.
+- Workspace-Mitgliedschaft und erforderliche Rolle in jeder Policy prüfen.
+- V0.1: alle Mitglieder pflegen Standorte/Produkte und buchen Bestand; Owner/Admin verwalten Workspace und Mitgliedschaften. Feinere Rechte folgen später.
 - TO authenticated allein ist keine ausreichende Autorisierung.
 - UPDATE-Policies benötigen USING und WITH CHECK.
 - Keine Autorisierung anhand user_metadata.
