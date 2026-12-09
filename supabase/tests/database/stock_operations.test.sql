@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(25);
+select plan(38);
 
 -- Fixed test identities are safe because the entire test runs in a transaction.
 insert into auth.users (
@@ -22,7 +22,11 @@ create temporary table lagerapp_test_context (
   product_id uuid,
   receipt_a uuid,
   receipt_b uuid,
-  transfer_id uuid
+  transfer_id uuid,
+  partial_stock_id uuid,
+  partial_removal_id uuid,
+  full_stock_id uuid,
+  full_removal_id uuid
 );
 grant all on lagerapp_test_context to authenticated;
 
@@ -202,6 +206,161 @@ select is(
   5::bigint,
   'receipts and transfer are each recorded exactly once'
 );
+-- Partial removal reduces the existing stock item and is idempotent.
+select lives_ok(
+  $select public.add_stock(
+      (select workspace_id from lagerapp_test_context),
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      'REMOVE-PARTIAL',
+      null::date,
+      5,
+      '10000000-0000-4000-8000-000000000009'
+    )$,
+  'stock for partial removal can be received'
+);
+
+update lagerapp_test_context
+set partial_stock_id = (
+  select id from public.stock_items
+  where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    and batch_number = 'REMOVE-PARTIAL'
+    and expiry_date is null
+);
+
+insert into lagerapp_test_context(partial_removal_id)
+select public.remove_stock(
+  workspace_id,
+  partial_stock_id,
+  2,
+  '10000000-0000-4000-8000-000000000010',
+  'Partial consumption'
+)
+from lagerapp_test_context;
+
+select is(
+  (select quantity from public.stock_items
+   where id = (select partial_stock_id from lagerapp_test_context)),
+  3.000::numeric,
+  'partial removal decreases the quantity without deleting the item'
+);
+
+select is(
+  public.remove_stock(
+    (select workspace_id from lagerapp_test_context),
+    (select partial_stock_id from lagerapp_test_context),
+    2,
+    '10000000-0000-4000-8000-000000000010',
+    'Partial consumption'
+  ),
+  (select partial_removal_id from lagerapp_test_context),
+  'repeating a partial removal returns the original movement'
+);
+
+select is(
+  (select quantity from public.stock_items
+   where id = (select partial_stock_id from lagerapp_test_context)),
+  3.000::numeric,
+  'partial removal retry does not deduct twice'
+);
+
+-- Full removal deletes the stock row, but preserves an immutable snapshot.
+select lives_ok(
+  $select public.add_stock(
+      (select workspace_id from lagerapp_test_context),
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      'REMOVE-FULL',
+      null::date,
+      3,
+      '10000000-0000-4000-8000-000000000011'
+    )$,
+  'stock for full removal can be received'
+);
+
+update lagerapp_test_context
+set full_stock_id = (
+  select id from public.stock_items
+  where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    and batch_number = 'REMOVE-FULL'
+    and expiry_date is null
+);
+
+insert into lagerapp_test_context(full_removal_id)
+select public.remove_stock(
+  workspace_id,
+  full_stock_id,
+  3,
+  '10000000-0000-4000-8000-000000000012',
+  'Full consumption'
+)
+from lagerapp_test_context;
+
+select ok(
+  not exists (
+    select 1 from public.stock_items
+    where id = (select full_stock_id from lagerapp_test_context)
+  ),
+  'full removal deletes the stock item'
+);
+
+select ok(
+  exists (
+    select 1 from public.stock_movements
+    where id = (select full_removal_id from lagerapp_test_context)
+      and movement_type = 'removal'
+      and source_stock_item_id = (select full_stock_id from lagerapp_test_context)
+      and from_location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      and to_location_id is null
+      and quantity = 3.000
+  ),
+  'full removal leaves a movement snapshot after deleting the stock row'
+);
+
+select is(
+  public.remove_stock(
+    (select workspace_id from lagerapp_test_context),
+    (select full_stock_id from lagerapp_test_context),
+    3,
+    '10000000-0000-4000-8000-000000000012',
+    'Full consumption'
+  ),
+  (select full_removal_id from lagerapp_test_context),
+  'full removal retry succeeds even though the source stock item was deleted'
+);
+
+select is(
+  (select count(*) from public.stock_movements
+   where idempotency_key = '10000000-0000-4000-8000-000000000012'),
+  1::bigint,
+  'full removal retry does not create a duplicate movement'
+);
+
+select throws_ok(
+  $select public.remove_stock(
+      (select workspace_id from lagerapp_test_context),
+      (select partial_stock_id from lagerapp_test_context),
+      4,
+      '10000000-0000-4000-8000-000000000013'
+    )$,
+  '22003',
+  'Insufficient stock',
+  'removal cannot exceed the available quantity'
+);
+
+select is(
+  (select quantity from public.stock_items
+   where id = (select partial_stock_id from lagerapp_test_context)),
+  3.000::numeric,
+  'failed removal leaves the remaining quantity unchanged'
+);
+
+select is(
+  (select count(*) from public.stock_movements),
+  9::bigint,
+  'all successful stock operations are logged once; failed removal adds no movement'
+);
+
 
 select throws_ok(
   $select public.transfer_stock(
@@ -329,7 +488,7 @@ select is(
 );
 
 select throws_ok(
-  $$select public.transfer_stock(
+  $select public.transfer_stock(
       (select workspace_id from lagerapp_test_context),
       (select id from public.stock_items
        where location_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -337,10 +496,21 @@ select throws_ok(
       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
       1,
       '10000000-0000-4000-8000-000000000008'
-    )$$,
+    )$,
   '42501',
   'Workspace access denied',
   'non-member cannot transfer stock in another workspace'
+);
+select throws_ok(
+  $select public.remove_stock(
+      (select workspace_id from lagerapp_test_context),
+      (select partial_stock_id from lagerapp_test_context),
+      1,
+      '10000000-0000-4000-8000-000000000014'
+    )$,
+  '42501',
+  'Workspace access denied',
+  'non-member cannot remove stock from another workspace'
 );
 
 select throws_ok(
