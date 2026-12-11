@@ -1,22 +1,37 @@
-import { fileRoutes } from "filesystem-routing/vite";
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite";
 import solid from "@solidjs/vite-plugin";
+import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   plugins: [
-    solid({
-      start: {
-        middleware: "./src/middleware.ts",
-        nodeServer: true,
+    solid({ diagnostics: true }),
+    VitePWA({
+      registerType: "autoUpdate",
+      includeAssets: ["favicon.svg"],
+      manifest: {
+        id: "/",
+        name: "LagerApp",
+        short_name: "LagerApp",
+        description: "Mobile Bestands- und Chargenverwaltung",
+        lang: "de",
+        start_url: "/",
+        scope: "/",
+        display: "standalone",
+        orientation: "portrait",
+        theme_color: "#f8fafc",
+        background_color: "#f8fafc",
+        icons: [
+          { src: "/icons/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+          { src: "/icons/icon-maskable.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" }
+        ]
       },
-      ssr: true,
-      diagnostics: true,
-      serverFunctions: { serverSetup: "./src/server-config.ts" },
-      extensions: [".jsx", ".tsx"],
-    }),
-    fileRoutes({ httpMethods: true, types: true }),
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,svg,woff2}"],
+        navigateFallback: "/index.html"
+      }
+    })
   ],
   server: { port: 3000 },
   test: { include: ["src/**/*.test.ts", "src/**/*.test.tsx"] },
-  build: { target: "esnext", assetsInlineLimit: 0 },
+  build: { target: "esnext", assetsInlineLimit: 0 }
 });
