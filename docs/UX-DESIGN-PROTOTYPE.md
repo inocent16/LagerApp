@@ -20,6 +20,13 @@ Die Anwendung ist als einfache, standortorientierte Bestandsverwaltung gestaltet
 
 Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bildschirmen wechselt die Navigation zu einer fixierten unteren Vier-Punkte-Navigation. Der Inhaltsbereich ist responsiv und begrenzt seine maximale Breite.
 
+## Workspace- und Rollenverhalten
+
+- Workspaces sind eine administrative Trennung, kein täglicher Navigationsbereich für Mitglieder.
+- Mitglieder sehen nur den ihnen zugewiesenen Workspace-Namen; es gibt für sie keinen Workspace-Wechsel und keine Möglichkeit, Workspaces anzulegen.
+- Owner/Admins können zwischen ihren zugewiesenen Workspaces wechseln und einen separaten Test-Workspace anlegen.
+- Ein Konto ohne Workspace-Zuweisung kann sich anmelden, erhält aber keinen Zugriff auf Lagerdaten und muss durch einen Administrator freigeschaltet werden.
+
 ## Ansichten und Interaktionen
 
 ### Übersicht
