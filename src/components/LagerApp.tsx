@@ -266,6 +266,7 @@ export default function LagerApp() {
       if (memberError) throw memberError;
       setMemberships((rows) => [...rows, membership as unknown as WorkspaceMembership]);
       setWorkspaceId(data);
+      setAdminWorkspaceId(data);
       setSelectedLocation("");
       setWorkspaceName("");
       setModal("");
@@ -331,7 +332,7 @@ export default function LagerApp() {
     if (account.id === user()?.id) return;
     const prompt = banned
       ? "Soll das Konto " + (account.email ?? account.id) + " wieder freigeschaltet werden?"
-      : "Soll das Konto " + (account.email ?? account.id) + " gesperrt werden? Die Person kann sich dann nicht mehr anmelden.";
+      : "Soll das Konto " + (account.email ?? account.id) + " gesperrt werden? Neue Anmeldungen und Token-Erneuerungen werden verhindert; ein bereits ausgestelltes Zugriffstoken kann bis zu seinem Ablauf noch gültig sein.";
     if (!window.confirm(prompt)) return;
     setSaving(true); setError("");
     try {
@@ -806,7 +807,7 @@ export default function LagerApp() {
                       </tr>}</For>
                     </tbody></table>
                     <Show when={!filteredAdminUsers().length}><div class="table-empty">{adminUsers().length ? "Keine passenden Benutzer gefunden." : "Noch keine Benutzerkonten vorhanden."}</div></Show></div>
-                    <p class="form-hint">Konten können hier gesperrt und wieder freigeschaltet werden. Die unwiderrufliche Löschung eines Benutzerkontos ist bewusst nicht als Schnellaktion verfügbar.</p>
+                    <p class="form-hint">Das Sperren verhindert neue Anmeldungen und Token-Erneuerungen. Bereits ausgestellte Zugriffstokens bleiben bis zu ihrem Ablauf gültig. Konten können hier wieder freigeschaltet werden; eine unwiderrufliche Löschung ist bewusst keine Schnellaktion.</p>
                   </section>
                 </Show>
               </Show>
