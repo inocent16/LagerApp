@@ -84,7 +84,7 @@ export default function LagerApp() {
   const workspaceLabel = () => currentWorkspace()?.workspaces?.name ?? "Mein Lager";
   const isWorkspaceAdmin = () => currentWorkspace()?.role === "owner" || currentWorkspace()?.role === "admin";
   const canManageWorkspaces = () => memberships().some((item) => item.role === "owner" || item.role === "admin");
-  const refillCandidates = () => stock().filter((item) => item.location_id !== selectedLocation() && !!location(item.location_id)?.is_active);
+  const refillCandidates = () => stock().filter((item) => item.location_id !== selectedLocation() && !!location(item.location_id)?.is_active && !!product(item.product_id)?.is_active);
 
   const flash = (text: string) => {
     setMessage(text);
@@ -718,7 +718,7 @@ export default function LagerApp() {
                     <input aria-label="Positionen suchen" value={bulkSearch()} onInput={(event) => setBulkSearch(event.currentTarget.value)} placeholder="Produkt oder Charge suchen …" />
                     <div class="operation-list"><For each={stockForLocation().filter((item) => selectedRows().includes(item.id) || !bulkSearch().trim() || (product(item.product_id)?.name ?? "").toLocaleLowerCase("de").includes(bulkSearch().trim().toLocaleLowerCase("de")) || item.batch_number.toLocaleLowerCase("de").includes(bulkSearch().trim().toLocaleLowerCase("de")))}>{(item) =>
                       <div class="operation-row"><label class="operation-select"><input type="checkbox" checked={selectedRows().includes(item.id)} onChange={(event) => setSelectedRows(event.currentTarget.checked ? [...selectedRows(), item.id] : selectedRows().filter((id) => id !== item.id))} /><span class="operation-copy"><strong>{product(item.product_id)?.name ?? "Unbekannt"}</strong><span>{item.batch_number} · verfügbar {quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</span></span></label>
-                        <label class="operation-quantity">Menge<input name={`quantity_${item.id}`} type="number" min="0.001" max={item.quantity} step="0.001" value={bulkRemovalRequests()[item.id]?.quantity ?? item.quantity} required disabled={!selectedRows().includes(item.id)} /></label>
+                        <label class="operation-quantity">Menge<input name={`quantity_${item.id}`} type="number" min="0.001" max={Math.max(Number(item.quantity), bulkRemovalRequests()[item.id]?.quantity ?? 0)} step="0.001" value={bulkRemovalRequests()[item.id]?.quantity ?? item.quantity} required disabled={!selectedRows().includes(item.id)} /></label>
                       </div>
                     }</For></div>
                     <button class="button button-danger full" disabled={saving()}>{saving() ? "Wird gebucht …" : "Entnahmen buchen"}</button>
@@ -730,7 +730,7 @@ export default function LagerApp() {
                     <Show when={refillCandidates().length > 0} fallback={<p class="table-empty">An anderen aktiven Standorten ist kein Bestand zum Auffüllen vorhanden.</p>}>
                       <div class="operation-list"><For each={refillCandidates()}>{(item) =>
                         <div class="operation-row"><label class="operation-select"><input type="checkbox" checked={selectedRefillRows().includes(item.id)} onChange={(event) => setSelectedRefillRows(event.currentTarget.checked ? [...selectedRefillRows(), item.id] : selectedRefillRows().filter((id) => id !== item.id))} /><span class="operation-copy"><strong>{product(item.product_id)?.name ?? "Unbekannt"}</strong><span>{item.batch_number} · {location(item.location_id)?.name} · verfügbar {quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</span></span></label>
-                          <label class="operation-quantity">Menge<input name={`quantity_${item.id}`} type="number" min="0.001" max={item.quantity} step="0.001" value={refillRequests()[item.id]?.quantity ?? item.quantity} required disabled={!selectedRefillRows().includes(item.id)} /></label>
+                          <label class="operation-quantity">Menge<input name={`quantity_${item.id}`} type="number" min="0.001" max={Math.max(Number(item.quantity), refillRequests()[item.id]?.quantity ?? 0)} step="0.001" value={refillRequests()[item.id]?.quantity ?? item.quantity} required disabled={!selectedRefillRows().includes(item.id)} /></label>
                         </div>
                       }</For></div>
                     </Show>
