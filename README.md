@@ -1,13 +1,17 @@
 # LagerApp
 
-Standortbasiertes Bestands- und Chargenverwaltungssystem. Jeder Materialposten gehört genau einem Standort und wird dort anhand von Produkt, Chargennummer und optionalem Ablaufdatum identifiziert.
+Mobile-first Bestands- und Chargenverwaltung als installierbare Progressive Web App (PWA).
 
-## Projektstatus
+## Architektur
 
-- Datenbank-Grundlage V0.1 ist auf Supabase Production bereitgestellt.
-- Frontend-Grundgerüst entsteht auf Branch `feat/frontend-scaffold`.
-- Stack: Solid 2.x Start-Mode, TypeScript, Supabase PostgreSQL und Auth.
-- Verbindliche Details: [DEVNOTES](docs/DEVNOTES.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [ROADMAP](docs/ROADMAP.md), [DECISIONS](docs/DECISIONS.md).
+- Solid 2 + Vite: clientseitige App, kein SSR und kein eigener Anwendungsserver.
+- PWA: installierbar auf Android und iPhone über den Browser.
+- Supabase: direkte Verbindung vom Gerät über `@supabase/supabase-js`.
+- Auth: persistente Browser-Sitzung und automatische Token-Erneuerung.
+- Sicherheit: Publishable Key im Client, Autorisierung ausschließlich über Datenbank-RLS und RPCs.
+- TypeScript-Datenbanktypen werden aus dem Supabase-Projekt generiert.
+
+**Es gibt keine eigenen API-Routen, Server-Funktionen oder Service-Role-Schlüssel in der App.** Das statische Frontend wird lediglich über HTTPS ausgeliefert; alle Anwendungsdaten gehen direkt an Supabase.
 
 ## Lokal starten
 
@@ -16,28 +20,18 @@ Voraussetzung: Node.js 24 oder neuer.
 ```bash
 npm install
 cp .env.example .env
+# VITE_SUPABASE_URL und VITE_SUPABASE_PUBLISHABLE_KEY eintragen
 npm run dev
 ```
 
-Die Anwendung läuft unter http://localhost:3000. Der Health-Endpunkt ist unter `/api/health` erreichbar.
+Build und Prüfung: `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`.
 
-Weitere Befehle: `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`.
+## PWA
 
-## Kernprinzip
+Die Produktionsversion muss über HTTPS ausgeliefert werden. Service Worker cachen nur die App-Dateien; Supabase-API-Antworten und Auth-Daten werden nicht in den Cache aufgenommen. Auf Mobilgeräten im Browser „Zum Home-Bildschirm“ / „Installieren“ verwenden.
 
-**Standort → Materialposten**. Chargen sind Eigenschaften standortgebundener Materialposten, keine globalen bestandsführenden Datensätze.
+## Fachliche Grundlage
 
-## Frontend-Architektur
+**Standort → Materialposten.** Chargen sind Eigenschaften standortgebundener Materialposten, keine globalen bestandsführenden Datensätze.
 
-- `src/routes`: dateibasierte Seiten und API-Routen.
-- `src/components`: gemeinsame UI-Komponenten.
-- `src/features`: fachlich getrennte Module für Workspaces, Standorte, Produkte, Bestand und Bewegungen.
-- `src/lib`: gemeinsame Hilfsfunktionen und Integrationen.
-- `src/lib/supabase`: Browser-/Server-Clients und generierte Datenbanktypen.
-- `supabase/`: CLI-Konfiguration, Migrationen und Datenbanktests.
-
-Solid 2 Start-Mode stellt SSR, Server-Funktionen und den Router bereit. Supabase-SSR-Integration und Authentifizierung folgen als eigener Schritt. Keine Service-Role- oder sonstigen Secrets im Browser verwenden.
-
-## Datenbankstatus
-
-Die sechs Anwendungstabellen sind auf Supabase Production vorhanden und RLS ist aktiviert. Lokal wurden 64/64 Datenbanktests bestanden. Details und der noch ausstehende Abgleich der Folge-Migration stehen in [DEVNOTES](docs/DEVNOTES.md).
+Verbindliche Details: [DEVNOTES](docs/DEVNOTES.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [ROADMAP](docs/ROADMAP.md), [DECISIONS](docs/DECISIONS.md).
