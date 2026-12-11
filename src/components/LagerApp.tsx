@@ -540,7 +540,7 @@ export default function LagerApp() {
           <section class="auth-card">
             <p class="eyebrow">DEIN LAGER. DEIN ÜBERBLICK.</p>
             <h1>{authMode() === "signin" ? "Willkommen zurück." : "Konto erstellen."}</h1>
-            <p class="muted">{authMode() === "signin" ? "Melde dich an, um deine Bestände zu verwalten." : "Starte mit deinem eigenen Lager-Workspace."}</p>
+            <p class="muted">{authMode() === "signin" ? "Melde dich an, um deine Bestände zu verwalten." : "Erstelle dein Konto. Ein Administrator weist dir anschließend deinen Workspace zu."}</p>
             <form onSubmit={authenticate} class="form-stack">
               <label>E-Mail-Adresse<input name="email" type="email" autocomplete="email" required placeholder="name@unternehmen.de" /></label>
               <label>Passwort<input name="password" type="password" autocomplete={authMode() === "signin" ? "current-password" : "new-password"} minlength="8" required placeholder="Mindestens 8 Zeichen" /></label>
