@@ -33,5 +33,8 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Application HTTP smoke test
+        run: npm run test:smoke
+
       - name: Production build
         run: npm run build

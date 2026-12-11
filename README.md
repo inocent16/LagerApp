@@ -27,7 +27,7 @@ npm run dev
 
 Trage in `.env` die Supabase Project URL und den Publishable Key (oder Legacy anon key) ein. Niemals den service_role- oder Secret-Key im Browser verwenden.
 
-`npm run typecheck`, `npm test` und `npm run build` prüfen Typen, Tests und Produktionsbuild.
+`npm run typecheck`, `npm test`, `npm run test:smoke` und `npm run build` prüfen Typen, Logik, HTTP-Startseite und Produktionsbuild.
 
 ## Fachliche Leitlinien
 
