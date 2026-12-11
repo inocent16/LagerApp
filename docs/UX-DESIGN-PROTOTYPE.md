@@ -18,7 +18,7 @@ Die Anwendung ist als einfache, standortorientierte Bestandsverwaltung gestaltet
 3. **Standorte** – Liste der Lagerorte; Auswahl eines Standorts führt in dessen Bestand.
 4. **Bewegungen** – chronologische Liste der erfassten Einlagerungen, Entnahmen und Umbuchungen mit Benutzerzuordnung.
 
-Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bildschirmen wechselt die Navigation zu einer fixierten unteren Vier-Punkte-Navigation. Der Inhaltsbereich ist responsiv und begrenzt seine maximale Breite.
+Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bildschirmen wechselt die Navigation zu einer fixierten unteren Vier-Punkte-Navigation. Der Inhaltsbereich ist responsiv und begrenzt seine maximale Breite. Das Benutzerprofil sitzt oben rechts in der Kopfzeile.
 
 ## Workspace- und Rollenverhalten
 
@@ -44,7 +44,7 @@ Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bil
 
 ### Bestand eines Standorts
 
-- Standortauswahl direkt im Bestandsbereich.
+- Standortauswahl direkt im Bestandsbereich. Der Bestand ist immer auf genau einen aktiven Standort begrenzt; eine Ansicht „Alle Standorte“ gibt es dort nicht.
 - Aktionsbereich in der Reihenfolge **Produkt hinzufügen**, **Sammelentnahme** und **Auffüllen**.
 - Suchfeld für Produktname oder Chargennummer.
 - Filter: alle Chargen, läuft bald ab, abgelaufen, ohne Ablaufdatum.
