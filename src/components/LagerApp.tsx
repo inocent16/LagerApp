@@ -584,7 +584,7 @@ export default function LagerApp() {
                 <div><p class="breadcrumb">LAGERAPP <span>/</span> {pageTitle().toUpperCase()}</p><h1>{pageTitle()}</h1></div>
                 <div class="top-actions">
                   <span class="today-label">{new Intl.DateTimeFormat("de-DE", { dateStyle: "long" }).format(new Date())}</span>
-                  <div class="profile-menu"><button class="profile-trigger" aria-label="Benutzermenü öffnen" aria-expanded={profileOpen()} onClick={() => setProfileOpen(!profileOpen())}><span class="avatar">{(user()?.email?.[0] ?? "U").toUpperCase()}</span></button>
+                  <div class="profile-menu"><button class="profile-trigger" aria-label="Benutzermenü öffnen" aria-expanded={profileOpen() ? "true" : "false"} onClick={() => setProfileOpen(!profileOpen())}><span class="avatar">{(user()?.email?.[0] ?? "U").toUpperCase()}</span></button>
                     <Show when={profileOpen()}><div class="profile-dropdown"><strong>{user()?.email?.split("@")[0]}</strong><span>{user()?.email}</span><small>{isWorkspaceAdmin() ? "Administrator" : "Mitglied"}</small><button onClick={signOut}>Abmelden ↗</button></div></Show>
                   </div>
                 </div>
@@ -685,7 +685,7 @@ export default function LagerApp() {
                 <Show when={modal() === "stock"}>
                   <Show when={activeLocations().length > 0} fallback={<div class="inline-empty"><p>Zum Einlagern benötigst du mindestens einen aktiven Standort.</p><div class="inline-actions"><button class="button button-secondary" onClick={() => setModal("location")}>Standort anlegen</button></div></div>}>
                     <form class="form-stack" onSubmit={saveStock}>
-                      <label>Standort<input value={location(selectedLocation())?.name ?? "Kein aktiver Standort"} readOnly /></label><input type="hidden" name="location_id" value={selectedLocation()} />
+                      <label>Standort<input value={location(selectedLocation())?.name ?? "Kein aktiver Standort"} readonly /></label><input type="hidden" name="location_id" value={selectedLocation()} />
                       <label>Produkt<select name="product_id" required value={newProductMode() ? "__new__" : (selectedProductId() || activeProducts()[0]?.id || "__new__")} onChange={(event) => { const value = event.currentTarget.value; const creating = value === "__new__"; setSelectedProductId(creating ? "" : value); setNewProductMode(creating); setNewProductRequestId(creating ? crypto.randomUUID() : ""); }}>
                         <For each={activeProducts()}>{(item) => <option value={item.id}>{item.name} · {item.unit}</option>}</For>
                         <option value="__new__">＋ Neues Produkt anlegen</option>
