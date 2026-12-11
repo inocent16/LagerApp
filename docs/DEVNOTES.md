@@ -1,7 +1,7 @@
 # LagerApp – Development Notes
 
-Stand: 2026-12-09  
-Status: Datenbankschema vorbereitet; lokale Tests und Deployment stehen noch aus.
+Stand: 2026-12-11  
+Status: Datenbank-Grundlage V0.1 auf Supabase Production bereitgestellt; Frontend und App-Funktionen stehen als Nächstes an.
 
 ## Produktziel
 LagerApp ist eine einfache, schnelle und standortorientierte Bestandsverwaltung. Medizinische Materialien sind ein wichtiger Anwendungsfall, das System ist aber nicht darauf beschränkt. Wenige Klicks und eine klare Bedienung haben hohe Priorität.
@@ -76,14 +76,15 @@ Jede Bestandsbewegung (Zugang, Umlagerung oder Entnahme) protokolliert Produkt, 
 - Teilentnahmen reduzieren den Bestand; vollständige Entnahmen löschen den Materialposten und behalten die Historie.
 - Keine negativen Bestände; Workspace-Daten per RLS isoliert.
 
-## Datenbankmigration V0.1 – Vorbereitungsstand
-- Supabase-Projekt ist eingerichtet (PostgreSQL 17, Region Frankfurt).
-- Erste Migration: `supabase/migrations/20261209072000_initial_schema.sql`.
+## Datenbankmigration V0.1 – Status 2026-12-11
+- Supabase-Projekt `aknjbehvsmpxhlxrpkvm` ist eingerichtet (PostgreSQL 17, Region Frankfurt).
+- Initialmigration `supabase/migrations/20261209072000_initial_schema.sql` ist auf Production angewendet; `npx supabase migration list --remote` bestätigt Version `20261209072000`.
+- Die sechs Anwendungstabellen `workspaces`, `workspace_members`, `locations`, `products`, `stock_items` und `stock_movements` sind vorhanden; RLS ist auf allen sechs aktiviert.
 - Bestandszugänge, Umlagerungen und Entnahmen laufen über idempotente RPCs und schreiben unveränderliche Bewegungsdatensätze. Identische Bestandsidentitäten am selben Standort werden beim Zugang atomar zusammengeführt.
 - Direkte UPDATE-Rechte auf Bestandsmengen und Schreibrechte auf die Bewegungshistorie sind für `authenticated` gesperrt.
-- pgTAP-Struktur-/Rechteprüfungen liegen unter `supabase/tests/database/initial_schema.test.sql`; Bestandszugang, Zusammenführung, atomare Umlagerung/Rollback, Teil-/Vollentnahme, Idempotenz und Workspace-Isolation werden unter `supabase/tests/database/stock_operations.test.sql` geprüft.
-- Die Migration liegt auf `feat/initial-database-migration`, ist noch nicht auf das Supabase-Projekt angewendet und noch nicht lokal ausgeführt.
-- Das Supabase-CLI-Projektgerüst (`supabase/config.toml`) muss noch lokal mit `supabase init` erzeugt und eingecheckt werden.
-- Supabase CLI v3 verwendet standardmäßig den lokalen Stack. Remote-Ziele müssen ausdrücklich mit `--remote=<project-ref>` angegeben werden; Remote-Änderungen verlangen eine Bestätigung bzw. in nicht-interaktiven Läufen `--yes`. Niemals versehentlich `db reset --remote` auf dem produktiven Projekt verwenden.
+- pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` und `supabase/tests/database/stock_operations.test.sql`. Lokal wurden 64/64 Tests bestanden; `npx supabase db lint --level error` meldete keine Schemafehler.
+- Vier Foreign-Key-Indizes wurden zunächst manuell im Supabase SQL Editor direkt auf Production erstellt und dort verifiziert: `stock_items(workspace_id, product_id)`, `stock_movements(workspace_id, product_id)`, `stock_movements(workspace_id, from_location_id)` und `stock_movements(workspace_id, to_location_id)`.
+- Damit diese Änderungen reproduzierbar und versioniert sind, liegt nun `supabase/migrations/20261211014000_add_stock_foreign_key_indexes.sql` mit `CREATE INDEX IF NOT EXISTS` im Repository. Die Indexe existieren bereits auf Production; die Folge-Migration ist dort aber noch nicht registriert. Nach lokalem Test: `npx supabase db push --dry-run --remote`, danach `npx supabase db push --remote`. Der zweite Push registriert die Migration und lässt vorhandene Indexe dank `IF NOT EXISTS` bestehen.
+- Vor Remote-Befehlen stets das Ziel prüfen. Niemals `db reset --remote` auf Production verwenden; `.env`-Dateien und Secrets nicht committen.
 
-Dieses Dokument beschreibt Anforderungen und Entscheidungen, nicht bereits produktiv ausgerollte Funktionen. Die Migration muss vor dem Deployment lokal getestet und sicherheitstechnisch geprüft werden.
+Die Datenbank-Grundlage ist produktiv bereitgestellt; die Frontend-/App-Funktionen sind damit noch nicht implementiert.
