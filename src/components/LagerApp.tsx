@@ -44,6 +44,8 @@ export default function LagerApp() {
   const [selectedRows, setSelectedRows] = createSignal<string[]>([]);
   const [selectedProductId, setSelectedProductId] = createSignal("");
   const [newProductMode, setNewProductMode] = createSignal(false);
+  const [stockRequestKey, setStockRequestKey] = createSignal("");
+  const [operationRequestKey, setOperationRequestKey] = createSignal("");
   const [modal, setModal] = createSignal<Modal>("");
   const [activeItem, setActiveItem] = createSignal<StockItem | null>(null);
   const [loading, setLoading] = createSignal(true);
@@ -254,6 +256,8 @@ export default function LagerApp() {
       return;
     }
 
+    const requestKey = stockRequestKey() || crypto.randomUUID();
+    setStockRequestKey(requestKey);
     setSaving(true);
     setError("");
     let createdProduct = false;
@@ -281,11 +285,12 @@ export default function LagerApp() {
         p_batch_number: entry.data.batch_number,
         p_expiry_date: entry.data.expiry_date || null,
         p_quantity: entry.data.quantity,
-        p_idempotency_key: crypto.randomUUID(),
+        p_idempotency_key: requestKey,
         p_note: null,
       });
       if (rpcError) throw rpcError;
       setModal("");
+      setStockRequestKey("");
       await loadData();
       flash(createdProduct ? "Produkt angelegt und Bestand eingelagert." : "Bestand wurde eingelagert.");
     } catch (cause) {
@@ -299,15 +304,28 @@ export default function LagerApp() {
     const firstProduct = activeProducts()[0]?.id ?? "";
     setSelectedProductId(firstProduct);
     setNewProductMode(!firstProduct);
+    setStockRequestKey(crypto.randomUUID());
     setError("");
     setModal("stock");
   }
 
-  async function removeItem(item: StockItem, quantity: number, note: string | null = null) {
+  function openStockOperation(item: StockItem, action: "remove" | "transfer") {
+    setActiveItem(item);
+    setOperationRequestKey(crypto.randomUUID());
+    setError("");
+    setModal(action);
+  }
+
+  async function removeItem(
+    item: StockItem,
+    quantity: number,
+    note: string | null = null,
+    idempotencyKey = crypto.randomUUID(),
+  ) {
     if (!supabase) return;
     const { error: rpcError } = await supabase.rpc("remove_stock", {
       p_workspace_id: workspaceId(), p_source_stock_item_id: item.id,
-      p_quantity: quantity, p_idempotency_key: crypto.randomUUID(), p_note: note,
+      p_quantity: quantity, p_idempotency_key: idempotencyKey, p_note: note,
     });
     if (rpcError) throw rpcError;
   }
@@ -322,8 +340,10 @@ export default function LagerApp() {
     if (parsed.data > Number(item.quantity)) { setError("Die Entnahmemenge überschreitet den verfügbaren Bestand."); return; }
     setSaving(true); setError("");
     try {
-      await removeItem(item, parsed.data, String(form.get("note") ?? "").trim() || null);
-      setModal(""); setActiveItem(null); await loadData(); flash("Entnahme gebucht.");
+      const requestKey = operationRequestKey() || crypto.randomUUID();
+      setOperationRequestKey(requestKey);
+      await removeItem(item, parsed.data, String(form.get("note") ?? "").trim() || null, requestKey);
+      setModal(""); setActiveItem(null); setOperationRequestKey(""); await loadData(); flash("Entnahme gebucht.");
     } catch (cause) { setError(errorText(cause)); }
     finally { setSaving(false); }
   }
@@ -339,13 +359,15 @@ export default function LagerApp() {
     if (!parsed.success || parsed.data > Number(item.quantity)) { setError("Bitte eine gültige Menge innerhalb des verfügbaren Bestands eingeben."); return; }
     setSaving(true); setError("");
     try {
+      const requestKey = operationRequestKey() || crypto.randomUUID();
+      setOperationRequestKey(requestKey);
       const { error: rpcError } = await supabase.rpc("transfer_stock", {
         p_workspace_id: workspaceId(), p_source_stock_item_id: item.id,
         p_to_location_id: target, p_quantity: parsed.data,
-        p_idempotency_key: crypto.randomUUID(), p_note: String(form.get("note") ?? "").trim() || null,
+        p_idempotency_key: requestKey, p_note: String(form.get("note") ?? "").trim() || null,
       });
       if (rpcError) throw rpcError;
-      setModal(""); setActiveItem(null); await loadData(); flash("Umlagerung abgeschlossen.");
+      setModal(""); setActiveItem(null); setOperationRequestKey(""); await loadData(); flash("Umlagerung abgeschlossen.");
     } catch (cause) { setError(errorText(cause)); }
     finally { setSaving(false); }
   }
@@ -519,7 +541,7 @@ export default function LagerApp() {
                     <For each={[["all","Alle Chargen"],["soon","Läuft bald ab"],["expired","Abgelaufen"],["none","Ohne Ablaufdatum"]] as [ExpiryFilter,string][]}>{([id,label]) => <button class={{ "filter-tab": true, active: expiryFilter() === id }} onClick={() => setExpiryFilter(id)}>{label}</button>}</For>
                   </div>
                   <div class="table-card stock-table"><table><thead><tr><th><input type="checkbox" aria-label="Alle sichtbaren auswählen" checked={filteredStock().length > 0 && filteredStock().every((item) => selectedRows().includes(item.id))} onChange={(event) => setSelectedRows(event.currentTarget.checked ? filteredStock().map((item) => item.id) : [])} /></th><th>Produkt</th><th>Charge</th><th>Standort</th><th>Menge</th><th>Ablaufdatum</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
-                    <For each={filteredStock()}>{(item) => <tr><td><input type="checkbox" aria-label={`${item.batch_number} auswählen`} checked={selectedRows().includes(item.id)} onChange={(event) => setSelectedRows(event.currentTarget.checked ? [...selectedRows(), item.id] : selectedRows().filter((id) => id !== item.id))} /></td><td class="product-cell">{product(item.product_id)?.name ?? "Unbekannt"}</td><td>{item.batch_number}</td><td>{location(item.location_id)?.name ?? "–"}</td><td class="quantity-cell">{quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</td><td>{dateLabel(item.expiry_date)}</td><td><ExpiryBadge date={item.expiry_date} /></td><td><div class="row-actions"><button class="text-button" onClick={() => { setActiveItem(item); setModal("remove"); }}>Entnehmen</button><button class="text-button" onClick={() => { setActiveItem(item); setModal("transfer"); }}>Umlagern</button></div></td></tr>}</For>
+                    <For each={filteredStock()}>{(item) => <tr><td><input type="checkbox" aria-label={`${item.batch_number} auswählen`} checked={selectedRows().includes(item.id)} onChange={(event) => setSelectedRows(event.currentTarget.checked ? [...selectedRows(), item.id] : selectedRows().filter((id) => id !== item.id))} /></td><td class="product-cell">{product(item.product_id)?.name ?? "Unbekannt"}</td><td>{item.batch_number}</td><td>{location(item.location_id)?.name ?? "–"}</td><td class="quantity-cell">{quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</td><td>{dateLabel(item.expiry_date)}</td><td><ExpiryBadge date={item.expiry_date} /></td><td><div class="row-actions"><button class="text-button" onClick={() => openStockOperation(item, "remove")}>Entnehmen</button><button class="text-button" onClick={() => openStockOperation(item, "transfer")}>Umlagern</button></div></td></tr>}</For>
                     </tbody></table><Show when={!filteredStock().length}><div class="table-empty">Keine passenden Bestandspositionen gefunden.</div></Show></div>
                 </section>
               </Show>
