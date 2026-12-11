@@ -18,7 +18,14 @@ Die Anwendung ist als einfache, standortorientierte Bestandsverwaltung gestaltet
 3. **Standorte** – Liste der Lagerorte; Auswahl eines Standorts führt in dessen Bestand.
 4. **Bewegungen** – chronologische Liste der erfassten Einlagerungen, Entnahmen und Umbuchungen mit Benutzerzuordnung.
 
-Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bildschirmen wechselt die Navigation zu einer fixierten unteren Vier-Punkte-Navigation. Der Inhaltsbereich ist responsiv und begrenzt seine maximale Breite.
+Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bildschirmen wechselt die Navigation zu einer fixierten unteren Vier-Punkte-Navigation. Der Inhaltsbereich ist responsiv und begrenzt seine maximale Breite. Das Benutzerprofil sitzt oben rechts in der Kopfzeile.
+
+## Workspace- und Rollenverhalten
+
+- Workspaces sind eine administrative Trennung, kein täglicher Navigationsbereich für Mitglieder.
+- Mitglieder sehen nur den ihnen zugewiesenen Workspace-Namen; es gibt für sie keinen Workspace-Wechsel und keine Möglichkeit, Workspaces anzulegen.
+- Owner/Admins können zwischen ihren zugewiesenen Workspaces wechseln und einen separaten Test-Workspace anlegen.
+- Ein Konto ohne Workspace-Zuweisung kann sich anmelden, erhält aber keinen Zugriff auf Lagerdaten und muss durch einen Administrator freigeschaltet werden.
 
 ## Ansichten und Interaktionen
 
@@ -37,23 +44,25 @@ Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bil
 
 ### Bestand eines Standorts
 
-- Standortauswahl direkt im Bestandsbereich.
-- Aktionsbereich mit **Einlagern**, **Auffüllen** und **Sammelentnahme**.
+- Standortauswahl direkt im Bestandsbereich. Der Bestand ist immer auf genau einen aktiven Standort begrenzt; eine Ansicht „Alle Standorte“ gibt es dort nicht.
+- Aktionsbereich in der Reihenfolge **Produkt hinzufügen**, **Sammelentnahme** und **Auffüllen**.
 - Suchfeld für Produktname oder Chargennummer.
 - Filter: alle Chargen, läuft bald ab, abgelaufen, ohne Ablaufdatum.
 - Desktop zeigt Produkt, Charge, Menge, Ablaufdatum und Status tabellarisch; mobil werden dieselben Informationen als kompaktere Zeilen angeordnet.
 - Ein Chargen-Aktionsdialog bietet Entnahme und Umbuchung.
 
-### Einlagern
+### Produkt hinzufügen
 
-- Produktname, Standort, Chargennummer, Menge und optionales Ablaufdatum werden in einem Dialog erfasst.
+- Produktstammdaten werden nicht als eigener Navigations-/Verwaltungsbereich angezeigt. Im Einlagerungsdialog wird ein vorhandenes Produkt ausgewählt oder inline ein neues Produkt mit Name und Einheit sowie optionalem Hersteller/Beschreibung angelegt. Der Produktstamm bleibt ein technisches Datenbankmodell für konsistente Bezüge in Beständen und Bewegungen.
+
+- Produktname (Auswahl oder Inline-Neuanlage), aktueller Standort, Chargennummer, Menge und optionales Ablaufdatum werden in einem Dialog erfasst.
 - Im Prototyp wird eine bereits vorhandene Produkt-/Chargenkombination am Standort mengenmäßig erhöht, sofern das Ablaufdatum übereinstimmt.
 - Ein Konflikt mit abweichendem Ablaufdatum wird als Validierungsfehler angezeigt.
 
 ### Auffüllen und Sammelentnahme
 
-- **Auffüllen** übernimmt ausgewählte Chargenmengen von einem anderen Standort in den gerade geöffneten Zielstandort.
-- **Sammelentnahme** erlaubt mehrere Positionen und Mengen in einem Vorgang aus dem geöffneten Standort auszubuchen.
+- **Sammelentnahme** öffnet eine Suche nach Produkt oder Chargennummer. Mehrere Positionen und individuelle Mengen werden in einem Vorgang aus dem geöffneten Standort ausgebucht.
+- **Auffüllen** übernimmt ausgewählte Chargenmengen von anderen Standorten in den gerade geöffneten Zielstandort.
 - Für jede Position wird die Charge über eine Suche nach Produkt oder Chargennummer ausgewählt.
 - Die Demo verhindert, dass dieselbe Charge in einem Vorgang mehrfach ausgewählt wird, und prüft die verfügbare Menge.
 
@@ -104,3 +113,17 @@ Bei der Implementierung gelten jedoch die fachlichen Regeln aus DEVNOTES und ARC
 ## Umsetzungsleitlinie
 
 Der Prototyp ist eine UX-Referenz und keine neue technische Architekturentscheidung. Bei Abweichungen haben die akzeptierten Architekturentscheidungen, Datenbank-Constraints, RLS-Regeln und RPC-Verträge Vorrang. Die Oberfläche soll die beschriebenen Abläufe mit möglichst wenigen Klicks anbieten und Bestandsänderungen erst nach bestätigter erfolgreicher Serveroperation als abgeschlossen anzeigen.
+
+
+## Administration
+
+Die linke Navigation enthält für Plattform-Administratoren einen eigenen Abschnitt **ADMINISTRATION**. Darunter liegt ein Administrationsbereich mit zwei getrennten Reitern:
+
+- **Workspaces:** alle Workspaces der Anwendung sehen, Namen ändern, neue Workspaces anlegen und die Benutzer sowie deren Rollen je Workspace verwalten.
+- **Benutzer:** alle registrierten Konten aus Supabase Auth sehen – einschließlich Konten ohne Workspace-Zuordnung. Angezeigt werden E-Mail-Adresse, Registrierung, letzte Anmeldung, E-Mail-Bestätigung, zugeordnete Workspaces und Kontostatus. Konten können gesperrt und wieder freigeschaltet werden.
+
+Workspace-Mitgliedschaften und Konten sind unterschiedliche Dinge: Ein Konto kann existieren, ohne einem Workspace zugeordnet zu sein. Die Benutzerliste kommt deshalb aus Supabase Auth und nicht aus `workspace_members`.
+
+Der globale Administrationszugriff erfordert das serverseitig gesetzte Supabase-Auth-Attribut `app_metadata.lagerapp_admin = true`. Workspace-Owner oder Workspace-Admins erhalten allein durch ihre Workspace-Rolle keinen globalen Einblick in alle Benutzer und Workspaces. Das Attribut muss von einem vertrauenswürdigen Administrator über Supabase Dashboard → Authentication → Users → App Metadata gesetzt werden; `user_metadata` ist dafür ungeeignet, da Nutzer diese Daten selbst ändern können.
+
+Die sichere Auflistung und Kontosperrung übernimmt die serverseitige Edge Function `admin-console`; ein Secret-Key wird niemals im Browser verwendet. Die Funktion ist im Repository enthalten, aber noch nicht in das Supabase-Projekt deployed.

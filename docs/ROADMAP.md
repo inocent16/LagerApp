@@ -8,22 +8,22 @@
 - [x] Workspace-Isolation und RLS auf allen Anwendungstabellen
 - [x] RPCs für Zugang, Entnahme und atomare Umlagerung
 - [x] pgTAP-Tests: 64/64 lokal bestanden; Schema-Lint ohne Fehler
-- [x] Initialmigration `20261209072000` auf Production angewendet
-- [x] Vier Foreign-Key-Indizes direkt auf Production angelegt
-- [ ] Folge-Migration `20261211014000_add_stock_foreign_key_indexes.sql` lokal testen und mit der Remote-Migrationshistorie synchronisieren
+- [x] Initialmigration auf Production angewendet
+- [ ] Folge-Migration für Foreign-Key-Indizes in Remote-Migrationshistorie registrieren
 
 ### Anwendung / UI
-- [ ] SolidJS 2.x / Solid Start-Mode / TypeScript-Projektgerüst
-- [ ] Supabase-Projekt und lokale Supabase-Konfiguration
-- [ ] Authentifizierung und Workspace-Mitgliedschaften
-- [ ] Flache Standortverwaltung
-- [ ] Produktstamm, nicht auf Medizinprodukte beschränkt
-- [ ] Standortbezogene Materialposten mit Pflicht-Chargennummer und optionalem Ablaufdatum
-- [ ] Identitätsconstraint inklusive NULL-Ablaufdatum-Semantik
-- [ ] Atomare Umlagerung mit automatischer Zielzusammenführung
-- [ ] Bewegungsprotokoll und Idempotenz
-- [ ] RLS-/Berechtigungstests
-- [ ] Standortübersicht, Standortdetails, Posten anlegen/bearbeiten/verschieben
+- [x] SolidJS-2-/Router-2-/Vite-Start-Grundgerüst und responsive Figma-inspirierte Navigation
+- [x] Supabase Auth: Registrierung, Anmeldung und Abmeldung
+- [x] Workspace-Erstellung und -Wechsel
+- [x] Flache Standortverwaltung und Archivierung
+- [x] Interner Produktstamm; Produktauswahl und -Neuanlage ausschließlich beim Einlagern
+- [x] Standortbezogene Materialposten mit Pflicht-Chargennummer und optionalem Ablaufdatum
+- [x] Atomare Einlagerung, Entnahme und Umlagerung über vorhandene RPCs
+- [x] Sammelentnahme und Bewegungsprotokoll
+- [x] Ablaufübersicht mit 30-Tage-Warnfenster
+- [ ] Supabase SSR-Cookie-Integration in serverseitige Datenfunktionen vervollständigen
+- [ ] Generierte Datenbanktypen und vollständig typisierte Supabase-Clients
+- [ ] UI-/E2E-Tests, CI und reales Geräte-/Accessibility-Review
 
 ## V0.2 – Komfort
 - [ ] Standortübergreifende Suche
@@ -44,7 +44,6 @@
 - [ ] Rollen- und Rechteverwaltung ausbauen
 - [ ] Audit- und Sicherheitsreview
 - [ ] Backup-/Restore- und Betriebsabläufe
-- [ ] Automatisierte Tests für kritische Bestandslogik
 - [ ] Performance- und Usability-Review
 
 Optionale spätere Module sollen einzeln aktivierbar bleiben. Chargenverwaltung und Umlagerungslogik sind verpflichtend ab V0.1.

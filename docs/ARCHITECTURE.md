@@ -4,7 +4,7 @@ Stand: 2026-12-09. Zielarchitektur beschlossen; konkrete Paketversionen und APIs
 
 ## Stack
 - SolidJS 2.x
-- Solid Start-Mode auf Vite für Fullstack/SSR
+- Solid Start-Mode auf Vite für Fullstack/SSR über den offiziellen Solid-2-Vite-Plugin-Stack
 - Offizieller Solid Router 2.x
 - TypeScript
 - Supabase PostgreSQL und Supabase Auth
@@ -124,6 +124,7 @@ Bevorzugt SECURITY INVOKER. Privilegierte Ausführung nur nach konkreter Begrün
 
 ## Implementierungsstand Datenbank V0.1 (Stand 2026-12-11)
 - Die Initialmigration `supabase/migrations/20261209072000_initial_schema.sql` ist auf Supabase Production angewendet; `npx supabase migration list --remote` bestätigt Version `20261209072000`.
+- Die Folge-Migration `20261211080000_admin_only_workspace_creation.sql` beschränkt das Anlegen zusätzlicher Workspaces auf bestehende Owner/Admin-Mitglieder. Sie ist im Repository vorbereitet, aber noch nicht auf Production angewendet.
 - Die sechs Anwendungstabellen (`workspaces`, `workspace_members`, `locations`, `products`, `stock_items`, `stock_movements`) sind vorhanden. RLS ist auf allen sechs Tabellen aktiviert.
 - pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, Teil-/Vollentnahme mit Löschung des leeren Postens, atomare Umlagerungs-Rollbacks, Idempotenz und Workspace-Isolation). Lokal bestanden 64/64 Tests; `supabase db lint --level error` meldete keine Schemafehler.
 - Vier zusätzliche Foreign-Key-Indizes wurden zunächst manuell über den Supabase SQL Editor direkt auf Production angelegt: `stock_items(workspace_id, product_id)`, `stock_movements(workspace_id, product_id)`, `stock_movements(workspace_id, from_location_id)` und `stock_movements(workspace_id, to_location_id)`.
@@ -147,3 +148,27 @@ supabase/migrations und supabase/tests.
 
 ## Umsetzungsregeln
 Keine Secrets im Repository. .env.example nur mit Variablennamen/Platzhaltern. Paketversionen pinnen, Lockfile und generierte DB-Typen committen. Kritische Geschäftslogik nicht nur im Client implementieren.
+
+
+## Frontend-Scaffold (2026-12-11)
+
+Das UI-Scaffold übernimmt die Navigation, Kennzahlen, Ablaufhinweise, Standortkarten, Bestandsfilter, Chargenaktionen und Bewegungsübersicht aus der Figma-Referenz. Es ist in SolidJS 2.x und Solid Router 2.x umgesetzt; die Daten werden aus den bestehenden Workspace-Tabellen gelesen.
+
+**Framework-Kompatibilität:** Das aktuelle offizielle SolidStart-2-Grundgerüst verwendet weiterhin Solid 1.x und Router 1.x. Um die akzeptierte Solid-2-/Router-2-Architektur nicht durch inkompatible Major-Versionen zu unterlaufen, nutzt das Scaffold `@solidjs/vite-plugin` im `start: true`- und `ssr: true`-Modus, `filesystem-routing` sowie `@solidjs/router` 2.x. Das ist die Vite-basierte Start-/SSR-Integration für den beschlossenen Solid-2-Stack.
+
+Implementiert sind Authentifizierung, Workspace-Erstellung und -Wechsel, Standort- und Produktstammdaten, Einlagerung, Entnahme, Umlagerung, Sammelentnahme sowie Bewegungs- und Ablaufübersichten. Bestandsänderungen werden ausschließlich über `add_stock`, `remove_stock` und `transfer_stock` gebucht. Die Oberfläche zeigt eine erfolgreiche Buchung erst nach erfolgreicher RPC-Antwort an.
+
+Die aktuelle Datenintegration verwendet `@supabase/ssr` mit einem Browserclient und Publishable-/Anon-Key. Die dedizierte serverseitige Cookie-Integration in Server-Funktionen, generierte Datenbanktypen, E2E-Tests und CI sind noch ausstehend. Die Anwendung ist daher ein funktionsfähiger Implementierungsstand, aber noch nicht als vollständig produktionsreif freigegeben.
+
+Die Production-Migrationsliste wurde beim Scaffold-Abgleich geprüft: aktuell ist `20261209072000_initial_schema` registriert. Die sechs Tabellen, aktivierte RLS-Regeln und die vier RPC-Endpunkte `create_workspace`, `add_stock`, `remove_stock` und `transfer_stock` sind vorhanden. Für das Frontend war keine Änderung am Production-Schema erforderlich.
+
+
+## Administrationsbereich und Auth-Benutzer
+
+Der Administrationsbereich besitzt die Reiter Workspaces und Benutzer. Die Workspace-Liste und die Workspace-Mitgliedschaften werden global geladen. Die globale Benutzerliste stammt aus Supabase Auth (`auth.admin.listUsers`) und enthält damit auch registrierte Konten ohne Zeile in `public.workspace_members`.
+
+Der globale Zugriff ist von Workspace-Rollen getrennt und erfordert das serverseitig gesetzte Attribut `app_metadata.lagerapp_admin = true`. Die Prüfung erfolgt sowohl in der Oberfläche für die Navigation als auch serverseitig in der Edge Function. `user_metadata` wird bewusst nicht als Berechtigungsquelle verwendet, da es vom Benutzer selbst änderbar ist. Das Plattform-Admin-Attribut muss über einen vertrauenswürdigen Admin-Weg gesetzt werden, zum Beispiel im Supabase Dashboard unter Authentication → Users → App Metadata.
+
+Privilegierte Lese- und Schreiboperationen laufen ausschließlich über `supabase/functions/admin-console/index.ts`. Die Funktion validiert zuerst die aktuelle Benutzersitzung und das Plattform-Admin-Attribut. Erst danach verwendet sie den serverseitigen Secret-/Service-Role-Key für die Auth-Admin-API und projektweite Workspace-Verwaltung. Die Funktion erlaubt Workspace-Erstellung und -Umbenennung, Mitgliedschaftszuweisung, Rollenänderung, Entzug, Kontosperrung und Entsperrung. Inhaberrollen und das eigene Konto sind vor kritischen Aktionen geschützt; eine Kontolöschung wird nicht angeboten.
+
+**Deploymentstatus:** Der Edge-Function-Quellcode liegt im Repository. In Supabase wurde noch keine Edge Function angelegt oder deployed; das bestehende Projekt hatte bei der Prüfung keine deployten Functions. Die UI für die globale Benutzerliste wird erst nach dem separaten Deployment von `admin-console` funktionieren. Der Deployment-Schritt ist nicht Teil dieses GitHub-Commits. Es wurden keine Production-Daten oder -Schemas geändert.
