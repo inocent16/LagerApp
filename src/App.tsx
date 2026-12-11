@@ -230,15 +230,17 @@ export default function App() {
               {supabaseConfigError ?? "Die Supabase-Konfiguration ist unvollständig."}
             </p>
             <p class="intro">
-              Lege im Projektordner eine <code>.env</code>-Datei an. Du kannst
-              dafür <code>.env.example</code> kopieren und die beiden Werte
-              aus deinem Supabase-Projekt eintragen.
+              Die Standardverbindung zum Supabase-Projekt LagerApp ist bereits
+              hinterlegt. Eine <code>.env</code>-Datei ist für den normalen Start
+              nicht erforderlich. Entferne veraltete oder unvollständige
+              <code> VITE_SUPABASE_*</code>-Einträge aus deiner <code>.env</code>-Datei,
+              oder trage beide Werte vollständig ein:
             </p>
-            <pre class="config-example"><code>{`VITE_SUPABASE_URL=https://DEIN-PROJEKT.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_DEIN_KEY`}</code></pre>
+            <pre class="config-example"><code>{`VITE_SUPABASE_URL=https://aknjbehvsmpxhlxrpkvm.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_y93WxYx-D57dVfjx46e3pQ_-lG66ttE`}</code></pre>
             <p class="section-description">
-              Danach den Entwicklungsserver neu starten. Verwende niemals einen
-              Secret- oder Service-Role-Key im Frontend.
+              Nach Änderungen an <code>.env</code> den Entwicklungsserver neu starten.
+              Verwende niemals einen Secret- oder Service-Role-Key im Frontend.
             </p>
           </section>
         </main>

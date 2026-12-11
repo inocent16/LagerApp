@@ -44,7 +44,11 @@ npm --version
 
    Beim ersten Installieren erzeugt npm die Datei `package-lock.json`. Diese Datei anschließend mit committen, damit Installationen reproduzierbar bleiben.
 
-3. Umgebungsdatei anlegen:
+3. Supabase-Konfiguration (optional):
+
+   Die Standardverbindung zum Supabase-Projekt **LagerApp** ist bereits in der App hinterlegt. Für den normalen Start musst du keine `.env`-Datei anlegen.
+
+   Nur wenn du ein anderes Supabase-Projekt verwenden möchtest, kopiere `.env.example` nach `.env` und ersetze **beide** Werte:
 
    macOS / Linux / Git Bash:
    ```bash
@@ -56,38 +60,20 @@ npm --version
    Copy-Item .env.example .env
    ```
 
-4. Die Datei `.env.example` enthält bereits die Projekt-URL und den aktiven Publishable Key des Supabase-Projekts **LagerApp**. Kopiere beide Werte unverändert in `.env`. Falls du ein bestehendes `.env` aus einem älteren Stand hast, aktualisiere es manuell; `cp` / `Copy-Item` überschreibt eine vorhandene Datei nicht automatisch.
-   - `VITE_SUPABASE_URL`: `https://aknjbehvsmpxhlxrpkvm.supabase.co`.
-   - `VITE_SUPABASE_PUBLISHABLE_KEY`: aktiver `sb_publishable_…`-Key aus `.env.example`. Dieser Key ist ausdrücklich für Browser-Apps vorgesehen; niemals einen Secret-/Service-Role-Key verwenden.
+   - `VITE_SUPABASE_URL`: Projekt-URL der alternativen Instanz.
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`: Publishable Key dieser Instanz.
 
-5. Entwicklungsserver starten:
+   Eine vorhandene `.env` mit alten Platzhaltern wird automatisch ignoriert und auf die Standardverbindung von LagerApp zurückgesetzt. Verwende niemals einen Secret-/Service-Role-Key im Frontend.
+
+4. Entwicklungsserver starten:
 
    ```bash
    npm run dev
    ```
 
-6. Im Browser öffnen: **http://localhost:3000**
+5. Im Browser öffnen: **http://localhost:3000**
 
-Die App zeigt bei fehlender oder fehlerhafter Supabase-Konfiguration eine konkrete Meldung. Nach Änderungen an `.env` den Vite-Server neu starten. Port 3000 ist absichtlich fest; ist er belegt, den belegenden Prozess beenden, statt unbemerkt auf einen anderen Port auszuweichen.
-
-## Prüfungen
-
-Alle lokalen Prüfungen in einem Schritt:
-
-```bash
-npm run check
-```
-
-Einzeln:
-
-```bash
-npm run typecheck
-npm test
-npm run lint
-npm run build
-```
-
-`npm test` ist derzeit so konfiguriert, dass das Fehlen noch nicht geschriebener Frontend-Tests den Start nicht blockiert. Das ist kein Nachweis fachlicher Testabdeckung.
+Die App zeigt nur dann eine Konfigurationsmeldung, wenn eine eigene Supabase-Konfiguration unvollständig oder ungültig ist. Nach Änderungen an `.env` den Vite-Server neu starten. Port 3000 ist absichtlich fest; ist er belegt, den belegenden Prozess beenden, statt unbemerkt auf einen anderen Port auszuweichen.
 
 ## Supabase Auth einrichten
 
