@@ -9,19 +9,20 @@
 - [x] RPCs für Zugang, Entnahme und atomare Umlagerung
 - [x] pgTAP-Tests: 64/64 lokal bestanden; Schema-Lint ohne Fehler
 - [x] Initialmigration auf Production angewendet
-- [ ] Folge-Migration für bereits angelegte Foreign-Key-Indizes in Remote-Migrationshistorie registrieren
+- [ ] Folge-Migration für Foreign-Key-Indizes in Remote-Migrationshistorie registrieren
 
 ### Anwendung / UI
-- [x] SolidJS-2-/Vite-Grundgerüst und responsive Figma-inspirierte Navigation
+- [x] SolidJS-2-/Router-2-/Vite-Start-Grundgerüst und responsive Figma-inspirierte Navigation
 - [x] Supabase Auth: Registrierung, Anmeldung und Abmeldung
-- [x] Workspace-Erstellung und Laden der Mitgliedschaften
+- [x] Workspace-Erstellung und -Wechsel
 - [x] Flache Standortverwaltung und Archivierung
 - [x] Produktstamm und Archivierung
 - [x] Standortbezogene Materialposten mit Pflicht-Chargennummer und optionalem Ablaufdatum
 - [x] Atomare Einlagerung, Entnahme und Umlagerung über vorhandene RPCs
-- [x] Bewegungsprotokoll und Ablaufübersicht
-- [ ] Supabase SSR-Cookie-Integration in serverseitigen Datenfunktionen vervollständigen
-- [ ] Generierte Datenbanktypen und vollständige typisierte Supabase-Clients
+- [x] Sammelentnahme und Bewegungsprotokoll
+- [x] Ablaufübersicht mit 30-Tage-Warnfenster
+- [ ] Supabase SSR-Cookie-Integration in serverseitige Datenfunktionen vervollständigen
+- [ ] Generierte Datenbanktypen und vollständig typisierte Supabase-Clients
 - [ ] UI-/E2E-Tests, CI und reales Geräte-/Accessibility-Review
 
 ## V0.2 – Komfort

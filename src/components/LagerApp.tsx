@@ -400,7 +400,7 @@ export default function LagerApp() {
           <div class="app-shell">
             <aside class="sidebar">
               <a class="brand" href="/" aria-label="LagerApp Startseite"><span class="brand-mark">L</span><span>LagerApp</span></a>
-              <div class="workspace-switch"><span class="workspace-dot"></span><span>{workspaceLabel()}</span><span class="chevron">⌄</span></div>
+              <div class="workspace-switch"><span class="workspace-dot"></span><select aria-label="Workspace wechseln" value={workspaceId()} onChange={async (event) => { const id = event.currentTarget.value; setWorkspaceId(id); setSelectedLocation(""); await loadData(id); }}><For each={memberships()}>{(item) => <option value={item.workspace_id}>{item.workspaces?.name ?? "Mein Lager"}</option>}</For></select><span class="chevron">⌄</span></div>
               <p class="nav-caption">MENÜ</p>
               <nav class="side-nav" aria-label="Hauptnavigation">
                 <For each={nav}>{(item) =>
