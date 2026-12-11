@@ -25,7 +25,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Trage in `.env` die Supabase Project URL und den Publishable Key (oder Legacy anon key) ein. Niemals den service_role- oder Secret-Key im Browser verwenden.
+Die `.env.example` enthält bereits die Project URL und den öffentlichen Publishable Key des verbundenen Supabase-Projekts. Nach dem Kopieren ist lokal kein weiterer Konfigurationsschritt nötig. Der Publishable Key ist für Browser-Clients vorgesehen; RLS schützt die Daten. Niemals den `service_role`- oder einen Secret-Key im Browser verwenden.
 
 `npm run typecheck`, `npm test`, `npm run test:smoke` und `npm run build` prüfen Typen, Logik, HTTP-Startseite und Produktionsbuild.
 
