@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "env.ts", "vite.config.ts", "file-routes.d.ts"]
+  "include": ["src", "vite.config.ts"]
 }
