@@ -117,9 +117,13 @@ Der Prototyp ist eine UX-Referenz und keine neue technische Architekturentscheid
 
 ## Administration
 
-Die linke Navigation enthält für Owner und Administratoren einen eigenen Abschnitt **ADMINISTRATION**. Darunter liegt ein Administrationsbereich mit zwei getrennten Reitern:
+Die linke Navigation enthält für Plattform-Administratoren einen eigenen Abschnitt **ADMINISTRATION**. Darunter liegt ein Administrationsbereich mit zwei getrennten Reitern:
 
-- **Workspaces:** alle Workspaces der Anwendung sehen, Namen ändern, Workspace auswählen und die Benutzer sowie deren Rollen je Workspace verwalten.
+- **Workspaces:** alle Workspaces der Anwendung sehen, Namen ändern, neue Workspaces anlegen und die Benutzer sowie deren Rollen je Workspace verwalten.
 - **Benutzer:** alle registrierten Konten aus Supabase Auth sehen – einschließlich Konten ohne Workspace-Zuordnung. Angezeigt werden E-Mail-Adresse, Registrierung, letzte Anmeldung, E-Mail-Bestätigung, zugeordnete Workspaces und Kontostatus. Konten können gesperrt und wieder freigeschaltet werden.
 
-Workspace-Mitgliedschaften und Konten sind unterschiedliche Dinge: Ein Konto kann existieren, ohne einem Workspace zugeordnet zu sein. Die Benutzerliste kommt deshalb aus Supabase Auth und nicht aus `workspace_members`. Die sichere Auflistung und Kontosperrung übernimmt die serverseitige Edge Function `admin-console`; ein Secret-Key wird niemals im Browser verwendet. Die Funktion ist im Repository enthalten, aber noch nicht in das Supabase-Projekt deployed.
+Workspace-Mitgliedschaften und Konten sind unterschiedliche Dinge: Ein Konto kann existieren, ohne einem Workspace zugeordnet zu sein. Die Benutzerliste kommt deshalb aus Supabase Auth und nicht aus `workspace_members`.
+
+Der globale Administrationszugriff erfordert das serverseitig gesetzte Supabase-Auth-Attribut `app_metadata.lagerapp_admin = true`. Workspace-Owner oder Workspace-Admins erhalten allein durch ihre Workspace-Rolle keinen globalen Einblick in alle Benutzer und Workspaces. Das Attribut muss von einem vertrauenswürdigen Administrator über Supabase Dashboard → Authentication → Users → App Metadata gesetzt werden; `user_metadata` ist dafür ungeeignet, da Nutzer diese Daten selbst ändern können.
+
+Die sichere Auflistung und Kontosperrung übernimmt die serverseitige Edge Function `admin-console`; ein Secret-Key wird niemals im Browser verwendet. Die Funktion ist im Repository enthalten, aber noch nicht in das Supabase-Projekt deployed.
