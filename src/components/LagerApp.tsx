@@ -4,7 +4,7 @@ import { supabase, hasSupabaseConfig } from "~/lib/supabase/client";
 import type { Location, MovementType, Page, Product, StockItem, StockMovement, WorkspaceMembership } from "~/lib/types";
 import { locationSchema, productSchema, quantitySchema, stockEntrySchema } from "~/lib/validation";
 
-type Modal = "" | "location" | "stock" | "remove" | "transfer" | "bulk-remove" | "refill";
+type Modal = "" | "location" | "stock" | "remove" | "transfer" | "bulk-remove" | "refill" | "workspace";
 type ExpiryFilter = "all" | "soon" | "expired" | "none";
 
 const nav: { id: Page; label: string; icon: string }[] = [
@@ -51,6 +51,7 @@ export default function LagerApp() {
   const [selectedRefillRows, setSelectedRefillRows] = createSignal<string[]>([]);
   const [refillRequests, setRefillRequests] = createSignal<Record<string, { key: string; quantity: number; target: string }>>({});
   const [profileOpen, setProfileOpen] = createSignal(false);
+  const [workspaceName, setWorkspaceName] = createSignal("");
   const [modal, setModal] = createSignal<Modal>("");
   const [activeItem, setActiveItem] = createSignal<StockItem | null>(null);
   const [loading, setLoading] = createSignal(true);
@@ -81,6 +82,7 @@ export default function LagerApp() {
   const distinctProductsInStock = () => new Set(stock().map((item) => item.product_id)).size;
   const workspaceLabel = () => currentWorkspace()?.workspaces?.name ?? "Mein Lager";
   const isWorkspaceAdmin = () => currentWorkspace()?.role === "owner" || currentWorkspace()?.role === "admin";
+  const canManageWorkspaces = () => memberships().some((item) => item.role === "owner" || item.role === "admin");
   const refillCandidates = () => stock().filter((item) => item.location_id !== selectedLocation() && !!location(item.location_id)?.is_active);
 
   const flash = (text: string) => {
@@ -189,6 +191,33 @@ export default function LagerApp() {
       if (result.data.user && !result.data.session) {
         flash("Bitte bestätige deine E-Mail-Adresse, bevor du dich anmeldest.");
       }
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setSaving(false); }
+  }
+
+  async function createWorkspace(event: SubmitEvent) {
+    event.preventDefault();
+    if (!supabase || !canManageWorkspaces()) {
+      setError("Nur Workspace-Administratoren dürfen Workspaces anlegen.");
+      return;
+    }
+    const name = workspaceName().trim();
+    if (!name) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { data, error: rpcError } = await supabase.rpc("create_workspace", { p_name: name });
+      if (rpcError) throw rpcError;
+      const { data: membership, error: memberError } = await supabase
+        .from("workspace_members").select("workspace_id, role, workspaces(name)").eq("workspace_id", data).single();
+      if (memberError) throw memberError;
+      setMemberships((rows) => [...rows, membership as unknown as WorkspaceMembership]);
+      setWorkspaceId(data);
+      setSelectedLocation("");
+      setWorkspaceName("");
+      setModal("");
+      await loadData(data);
+      flash("Workspace wurde angelegt.");
     } catch (cause) { setError(errorText(cause)); }
     finally { setSaving(false); }
   }
@@ -534,7 +563,8 @@ export default function LagerApp() {
           <div class="app-shell">
             <aside class="sidebar">
               <a class="brand" href="/" aria-label="LagerApp Startseite"><span class="brand-mark">L</span><span>LagerApp</span></a>
-              <Show when={isWorkspaceAdmin() && memberships().length > 1} fallback={<div class="workspace-switch workspace-fixed"><span class="workspace-dot"></span><span>{workspaceLabel()}</span></div>}><div class="workspace-switch"><span class="workspace-dot"></span><select aria-label="Workspace wechseln" value={workspaceId()} onChange={async (event) => { const id = event.currentTarget.value; setWorkspaceId(id); setSelectedLocation(""); setSelectedRows([]); await loadData(id); }}><For each={memberships()}>{(item) => <option value={item.workspace_id}>{item.workspaces?.name ?? "Mein Lager"}</option>}</For></select><span class="chevron">⌄</span></div></Show>
+              <Show when={canManageWorkspaces() && memberships().length > 1} fallback={<div class="workspace-switch workspace-fixed"><span class="workspace-dot"></span><span>{workspaceLabel()}</span></div>}><div class="workspace-switch"><span class="workspace-dot"></span><select aria-label="Workspace wechseln" value={workspaceId()} onChange={async (event) => { const id = event.currentTarget.value; setWorkspaceId(id); setSelectedLocation(""); setSelectedRows([]); await loadData(id); }}><For each={memberships()}>{(item) => <option value={item.workspace_id}>{item.workspaces?.name ?? "Mein Lager"}</option>}</For></select><span class="chevron">⌄</span></div></Show>
+              <Show when={canManageWorkspaces()}><button class="workspace-create" onClick={() => { setWorkspaceName(""); setError(""); setModal("workspace"); }}>＋ Test-Workspace anlegen</button></Show>
               <p class="nav-caption">MENÜ</p>
               <nav class="side-nav" aria-label="Hauptnavigation">
                 <For each={nav}>{(item) =>
@@ -639,7 +669,14 @@ export default function LagerApp() {
           <Show when={modal()}>
             <div class="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) { setModal(""); setError(""); } }}>
               <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-                <div class="modal-heading"><div><p class="eyebrow">LAGERAPP</p><h2 id="modal-title">{modal() === "location" ? "Standort anlegen" : modal() === "stock" ? "Produkt hinzufügen" : modal() === "remove" ? "Bestand entnehmen" : modal() === "transfer" ? "Bestand umlagern" : modal() === "bulk-remove" ? "Sammelentnahme" : "Auffüllen"}</h2></div><button class="icon-button" onClick={() => { setModal(""); setError(""); }} aria-label="Dialog schließen">×</button></div>
+                <div class="modal-heading"><div><p class="eyebrow">LAGERAPP</p><h2 id="modal-title">{modal() === "location" ? "Standort anlegen" : modal() === "stock" ? "Produkt hinzufügen" : modal() === "remove" ? "Bestand entnehmen" : modal() === "transfer" ? "Bestand umlagern" : modal() === "bulk-remove" ? "Sammelentnahme" : modal() === "refill" ? "Auffüllen" : "Test-Workspace anlegen"}</h2></div><button class="icon-button" onClick={() => { setModal(""); setError(""); }} aria-label="Dialog schließen">×</button></div>
+                <Show when={modal() === "workspace"}>
+                  <form class="form-stack" onSubmit={createWorkspace}>
+                    <p class="form-hint">Nur Administratoren können zusätzliche Workspaces anlegen. Ein separater Test-Workspace bleibt von deinem regulären Lager getrennt.</p>
+                    <label>Workspace-Name<input name="workspace_name" value={workspaceName()} onInput={(event) => setWorkspaceName(event.currentTarget.value)} required maxlength="120" placeholder="z. B. Test-Lager" /></label>
+                    <button class="button button-primary full" disabled={saving()}>{saving() ? "Wird erstellt …" : "Workspace erstellen"}</button>
+                  </form>
+                </Show>
                 <Show when={modal() === "location"}>
                   <form class="form-stack" onSubmit={saveLocation}><label>Standortname<input name="name" required maxlength="120" placeholder="z. B. Halle A" /></label><button class="button button-primary full" disabled={saving()}>{saving() ? "Wird gespeichert …" : "Standort speichern"}</button></form>
                 </Show>
