@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(42);
+select plan(43);
 
 -- Fixed test identities are safe because the entire test runs in a transaction.
 insert into auth.users (
@@ -14,6 +14,15 @@ values
    'lagerapp-owner@test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb),
   ('22222222-2222-4222-8222-222222222222', 'authenticated', 'authenticated',
    'lagerapp-outsider@test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb);
+
+-- Provision one initial admin workspace out-of-band. Subsequent workspaces
+-- must be created by an owner/admin of an existing workspace.
+insert into public.workspaces(id, name)
+values ('99999999-9999-4999-8999-999999999999', 'Admin seed workspace');
+
+insert into public.workspace_members(workspace_id, user_id, role)
+values ('99999999-9999-4999-8999-999999999999',
+        '11111111-1111-4111-8111-111111111111', 'owner');
 
 create temporary table lagerapp_test_context (
   workspace_id uuid,
@@ -44,6 +53,16 @@ select ok(
      and user_id = auth.uid()),
   'workspace bootstrap creates the caller as owner'
 );
+
+-- A normal member must not be able to create another workspace.
+set local request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222';
+select throws_ok(
+  $select public.create_workspace('Unauthorized workspace')$,
+  '42501',
+  'Workspace administrator access required',
+  'workspace creation is restricted to existing owners and admins'
+);
+set local request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
 
 insert into public.locations(id, workspace_id, name)
 values
