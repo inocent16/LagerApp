@@ -1,3 +1,11 @@
 /// <reference types="vite/client" />
-/// <reference types="@solidjs/vite-plugin/boundary-modules" />
-/// <reference types="../file-routes.d.ts" />
+
+interface ImportMetaEnv {
+  readonly VITE_APP_NAME: string;
+  readonly VITE_SUPABASE_URL: string;
+  readonly VITE_SUPABASE_PUBLISHABLE_KEY: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
