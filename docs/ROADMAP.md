@@ -16,7 +16,7 @@
 - [x] Supabase Auth: Registrierung, Anmeldung und Abmeldung
 - [x] Workspace-Erstellung und -Wechsel
 - [x] Flache Standortverwaltung und Archivierung
-- [x] Produktstamm und Archivierung
+- [x] Interner Produktstamm; Produktauswahl und -Neuanlage ausschließlich beim Einlagern
 - [x] Standortbezogene Materialposten mit Pflicht-Chargennummer und optionalem Ablaufdatum
 - [x] Atomare Einlagerung, Entnahme und Umlagerung über vorhandene RPCs
 - [x] Sammelentnahme und Bewegungsprotokoll
