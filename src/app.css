@@ -27,3 +27,13 @@
 
 .workspace-create{width:100%;margin:-21px 2px 25px;padding:8px 11px;text-align:left;border:1px solid #ffffff24;border-radius:8px;background:#ffffff0b;color:#d4deeb;font-size:10px;font-weight:700}
 .workspace-create:hover{background:#ffffff18;color:#fff}
+
+/* Administration */
+.administration-caption{margin-top:27px;padding-top:20px;border-top:1px solid #ffffff1b}
+.admin-panel{background:#fff;border:1px solid var(--line);border-radius:11px;padding:20px}
+.admin-workspace-form{grid-template-columns:minmax(0,1fr) auto;align-items:end;max-width:680px}
+.admin-workspace-form .button{height:39px}
+.admin-add-member{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(130px,.7fr) auto;gap:12px;align-items:end;margin-bottom:18px}
+.admin-add-member label{display:grid;gap:6px;color:#425168;font-size:11px;font-weight:700}
+.admin-add-member input,.admin-add-member select{width:100%;height:39px;border:1px solid #dfe5ed;border-radius:8px;padding:0 10px;color:var(--ink);font-size:11px}
+@media(max-width:760px){.admin-workspace-form,.admin-add-member{grid-template-columns:1fr}.admin-panel{padding:14px}}
