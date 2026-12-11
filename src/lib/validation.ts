@@ -2,7 +2,6 @@ import { z } from "zod";
 
 export const locationSchema = z.object({
   name: z.string().trim().min(1, "Bitte einen Standortnamen eingeben.").max(120),
-  code: z.string().trim().max(40).optional(),
 });
 
 export const productSchema = z.object({
