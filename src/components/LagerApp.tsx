@@ -96,6 +96,7 @@ export default function LagerApp() {
   const workspaceLabel = () => currentWorkspace()?.workspaces?.name ?? "Mein Lager";
   const isWorkspaceAdmin = () => currentWorkspace()?.role === "owner" || currentWorkspace()?.role === "admin";
   const canManageWorkspaces = () => memberships().some((item) => item.role === "owner" || item.role === "admin");
+  const canAccessAdministration = () => user()?.app_metadata?.lagerapp_admin === true;
   const refillCandidates = () => stock().filter((item) => item.location_id !== selectedLocation() && !!location(item.location_id)?.is_active && !!product(item.product_id)?.is_active);
   const selectedAdminWorkspace = () => adminWorkspaces().find((item) => item.id === adminWorkspaceId());
   const selectedWorkspaceMembers = () => workspaceUsers().filter((item) => item.workspace_id === adminWorkspaceId());
@@ -122,7 +123,7 @@ export default function LagerApp() {
   }
 
   async function loadAdminConsole() {
-    if (!canManageWorkspaces() || !supabase) return;
+    if (!canAccessAdministration() || !supabase) return;
     setAdminLoading(true); setError("");
     try {
       const data = await callAdmin("list");
@@ -697,7 +698,7 @@ export default function LagerApp() {
                   </button>
                 }</For>
               </nav>
-              <Show when={canManageWorkspaces()}>
+              <Show when={canAccessAdministration()}>
                 <p class="nav-caption administration-caption">ADMINISTRATION</p>
                 <nav class="side-nav" aria-label="Administration">
                   <button class={{ "nav-item": true, active: page() === "administration" }} onClick={() => {
@@ -725,7 +726,7 @@ export default function LagerApp() {
               <Show when={error()}><div class="alert" role="alert"><span>{error()}</span><button onClick={() => setError("")} aria-label="Meldung schließen">×</button></div></Show>
               <Show when={loading()}><div class="loading-line">Daten werden geladen …</div></Show>
 
-              <Show when={page() === "administration" && canManageWorkspaces()}>
+              <Show when={page() === "administration" && canAccessAdministration()}>
                 <div class="admin-tabs" role="tablist" aria-label="Administration">
                   <button class={{ "admin-tab": true, active: adminTab() === "workspaces" }} role="tab" aria-selected={adminTab() === "workspaces" ? "true" : "false"} onClick={() => setAdminTab("workspaces")}>Workspaces</button>
                   <button class={{ "admin-tab": true, active: adminTab() === "users" }} role="tab" aria-selected={adminTab() === "users" ? "true" : "false"} onClick={() => setAdminTab("users")}>Benutzer <span>{adminUsers().length}</span></button>
@@ -882,9 +883,9 @@ export default function LagerApp() {
               </Show>
             </main>
 
-            <nav class={{ "mobile-nav": true, "admin-visible": canManageWorkspaces() }} aria-label="Mobile Navigation">
+            <nav class={{ "mobile-nav": true, "admin-visible": canAccessAdministration() }} aria-label="Mobile Navigation">
               <For each={nav}>{(item) => <button class={{ active: page() === item.id }} onClick={() => { if (item.id === "stock") openStock(); else { setPage(item.id); setSelectedRows([]); } }}><span>{item.icon}</span><small>{item.label}</small></button>}</For>
-              <Show when={canManageWorkspaces()}><button class={{ active: page() === "administration" }} onClick={() => { setPage("administration"); setAdminTab("workspaces"); void loadAdminConsole(); }}><span>⚙</span><small>Admin</small></button></Show>
+              <Show when={canAccessAdministration()}><button class={{ active: page() === "administration" }} onClick={() => { setPage("administration"); setAdminTab("workspaces"); void loadAdminConsole(); }}><span>⚙</span><small>Admin</small></button></Show>
             </nav>
           </div>
 
