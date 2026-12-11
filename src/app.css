@@ -2,3 +2,25 @@
 @media(max-width:1100px){.main-area{padding-left:28px;padding-right:28px}.sidebar{width:220px}.main-area{margin-left:220px}.location-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stock-toolbar{align-items:flex-start;flex-direction:column}.stock-filters{width:100%}.stock-filters input{flex:1}}
 @media(max-width:760px){.sidebar{display:none}.main-area{margin:0;padding:0 17px 95px}.topbar{min-height:90px;margin-bottom:18px}.topbar h1{font-size:21px}.breadcrumb{font-size:8px}.today-label{display:none}.top-actions{gap:0}.top-actions .button{padding:9px 11px}.welcome-banner{min-height:185px;padding:24px}.welcome-copy h2{font-size:23px}.welcome-copy>p:last-child{max-width:270px;font-size:11px}.banner-art{right:-70px;opacity:.4}.stats-grid{gap:8px;margin:14px 0 25px}.stat-card{min-height:115px;padding:12px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.stat-icon{width:27px;height:27px;font-size:14px;border-radius:8px;margin-bottom:3px}.stat-card>span{font-size:9px}.stat-card strong{font-size:20px}.stat-card small{font-size:9px}.section-heading{align-items:flex-start}.section-heading h2{font-size:17px}.section-heading .muted{max-width:250px}.section-heading>.button{white-space:nowrap}.location-grid{grid-template-columns:1fr 1fr;gap:9px}.location-card{min-height:135px;padding:13px}.location-card strong{font-size:12px}.table-card{margin-left:-1px;margin-right:-1px}.table-card table{min-width:760px}.stock-actions{flex-wrap:wrap}.stock-actions .button{font-size:10px;padding:9px}.stock-filters{flex-direction:column;align-items:stretch}.stock-filters input{width:100%;min-height:38px}.stock-filters select{min-height:38px}.mobile-nav{position:fixed;display:grid;grid-template-columns:repeat(4,1fr);inset:auto 0 0;background:#fff;border-top:1px solid var(--line);padding:8px 7px max(8px,env(safe-area-inset-bottom));z-index:10}.mobile-nav button{border:0;background:transparent;color:#8995a5;display:grid;justify-items:center;gap:3px;padding:5px}.mobile-nav button span{font-size:20px;line-height:1}.mobile-nav button small{font-size:9px;font-weight:600}.mobile-nav button.active{color:var(--red)}.auth-brand{top:22px;left:20px}.auth-card,.setup-card{padding:27px 22px}.modal-card{padding:20px}.toast{left:14px;right:14px;top:12px;text-align:center}.form-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+/* Figma-aligned account menu and multi-position stock actions */
+.profile-menu{position:relative;z-index:12}
+.profile-trigger{display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent}
+.profile-trigger .avatar{width:38px;height:38px;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);font-size:13px}
+.profile-dropdown{position:absolute;right:0;top:calc(100% + 10px);width:230px;padding:14px;background:#fff;border:1px solid var(--line);border-radius:11px;box-shadow:0 12px 35px #172d4b20;display:grid;gap:6px}
+.profile-dropdown strong{font-size:12px;color:var(--navy)}
+.profile-dropdown span{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.profile-dropdown small{font-size:10px;color:#8b96a8;padding:5px 0 8px;border-bottom:1px solid var(--line)}
+.profile-dropdown button{border:0;background:#f5f7fb;color:var(--navy);border-radius:7px;padding:9px;text-align:left;font-size:11px;font-weight:700}
+.workspace-fixed{color:#fff;font-size:12px}
+.operation-list{display:grid;gap:8px;max-height:48vh;overflow:auto;padding-right:3px}
+.operation-row{display:grid;grid-template-columns:minmax(0,1fr) 112px;align-items:center;gap:12px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.operation-copy{min-width:0;display:grid;gap:4px}
+.operation-copy strong{font-size:11px;color:var(--navy)}
+.operation-copy span{font-size:9px;line-height:1.45;color:var(--muted);white-space:normal}
+.operation-quantity{display:grid;gap:4px;font-size:9px;font-weight:700;color:#69778a}
+.operation-quantity input{min-width:0;padding:8px 7px!important;font-size:11px!important}
+.operation-select{display:flex!important;grid-template-columns:none!important;align-items:flex-start;gap:9px!important;min-width:0}
+.operation-select input{width:auto!important;margin:2px 0 0;accent-color:var(--red)}
+.operation-select .operation-copy{flex:1}
+.stock-actions .button{white-space:nowrap}
+@media(max-width:760px){.top-actions{gap:10px}.profile-dropdown{right:0}.operation-row{grid-template-columns:minmax(0,1fr) 92px;padding:9px;gap:8px}.operation-quantity input{font-size:10px!important}}
