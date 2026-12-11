@@ -124,6 +124,7 @@ Bevorzugt SECURITY INVOKER. Privilegierte Ausführung nur nach konkreter Begrün
 
 ## Implementierungsstand Datenbank V0.1 (Stand 2026-12-11)
 - Die Initialmigration `supabase/migrations/20261209072000_initial_schema.sql` ist auf Supabase Production angewendet; `npx supabase migration list --remote` bestätigt Version `20261209072000`.
+- Die Folge-Migration `20261211080000_admin_only_workspace_creation.sql` beschränkt das Anlegen zusätzlicher Workspaces auf bestehende Owner/Admin-Mitglieder. Sie ist im Repository vorbereitet, aber noch nicht auf Production angewendet.
 - Die sechs Anwendungstabellen (`workspaces`, `workspace_members`, `locations`, `products`, `stock_items`, `stock_movements`) sind vorhanden. RLS ist auf allen sechs Tabellen aktiviert.
 - pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, Teil-/Vollentnahme mit Löschung des leeren Postens, atomare Umlagerungs-Rollbacks, Idempotenz und Workspace-Isolation). Lokal bestanden 64/64 Tests; `supabase db lint --level error` meldete keine Schemafehler.
 - Vier zusätzliche Foreign-Key-Indizes wurden zunächst manuell über den Supabase SQL Editor direkt auf Production angelegt: `stock_items(workspace_id, product_id)`, `stock_movements(workspace_id, product_id)`, `stock_movements(workspace_id, from_location_id)` und `stock_movements(workspace_id, to_location_id)`.
