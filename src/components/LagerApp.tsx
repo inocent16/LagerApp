@@ -49,6 +49,7 @@ export default function LagerApp() {
   const [operationRequestKey, setOperationRequestKey] = createSignal("");
   const [bulkRemovalRequests, setBulkRemovalRequests] = createSignal<Record<string, { key: string; quantity: number }>>({});
   const [selectedRefillRows, setSelectedRefillRows] = createSignal<string[]>([]);
+  const [bulkSearch, setBulkSearch] = createSignal("");
   const [refillRequests, setRefillRequests] = createSignal<Record<string, { key: string; quantity: number; target: string }>>({});
   const [profileOpen, setProfileOpen] = createSignal(false);
   const [workspaceName, setWorkspaceName] = createSignal("");
@@ -413,7 +414,8 @@ export default function LagerApp() {
   }
 
   function openBulkRemoval() {
-    if (!selectedRows().length) return;
+    setSelectedRows([]);
+    setBulkSearch("");
     setError("");
     setModal("bulk-remove");
   }
@@ -421,7 +423,7 @@ export default function LagerApp() {
   async function submitBulkRemoval(event: SubmitEvent) {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
-    const items = stock().filter((item) => selectedRows().includes(item.id));
+    const items = stockForLocation().filter((item) => selectedRows().includes(item.id));
     const requests = items.map((item) => ({ item, parsed: quantitySchema.safeParse(form.get(`quantity_${item.id}`)) }));
     const invalid = requests.find(({ item, parsed }) => !parsed.success || (parsed.success && parsed.data > Number(item.quantity)));
     if (invalid) {
@@ -636,7 +638,7 @@ export default function LagerApp() {
               <Show when={page() === "stock"}>
                 <section class="section-block">
                   <div class="stock-toolbar">
-                    <div class="stock-actions"><button class="button button-primary" onClick={openStockEntry}>＋ Produkt hinzufügen</button><button class="button button-secondary" disabled={!selectedRows().length || saving()} onClick={openBulkRemoval}>Sammelentnahme{selectedRows().length ? ` (${selectedRows().length})` : ""}</button><button class="button button-secondary" onClick={openRefill} disabled={refillCandidates().length === 0 || saving()}>Auffüllen</button></div>
+                    <div class="stock-actions"><button class="button button-primary" onClick={openStockEntry}>＋ Produkt hinzufügen</button><button class="button button-secondary" disabled={saving() || stockForLocation().length === 0} onClick={openBulkRemoval}>Sammelentnahme</button><button class="button button-secondary" onClick={openRefill} disabled={refillCandidates().length === 0 || saving()}>Auffüllen</button></div>
                     <div class="stock-filters">
                       <select aria-label="Standort auswählen" value={selectedLocation()} onChange={(event) => { setSelectedLocation(event.currentTarget.value); setSelectedRows([]); }}><For each={activeLocations()}>{(item) => <option value={item.id}>{item.name}</option>}</For></select>
                       <input aria-label="Bestand durchsuchen" value={search()} onInput={(event) => setSearch(event.currentTarget.value)} placeholder="Produkt oder Charge suchen …" />
@@ -645,8 +647,8 @@ export default function LagerApp() {
                   <div class="filter-tabs" role="group" aria-label="Ablauffilter">
                     <For each={[["all","Alle Chargen"],["soon","Läuft bald ab"],["expired","Abgelaufen"],["none","Ohne Ablaufdatum"]] as [ExpiryFilter,string][]}>{([id,label]) => <button class={{ "filter-tab": true, active: expiryFilter() === id }} onClick={() => setExpiryFilter(id)}>{label}</button>}</For>
                   </div>
-                  <div class="table-card stock-table"><table><thead><tr><th><input type="checkbox" aria-label="Alle sichtbaren auswählen" checked={filteredStock().length > 0 && filteredStock().every((item) => selectedRows().includes(item.id))} onChange={(event) => setSelectedRows(event.currentTarget.checked ? filteredStock().map((item) => item.id) : [])} /></th><th>Produkt</th><th>Charge</th><th>Standort</th><th>Menge</th><th>Ablaufdatum</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
-                    <For each={filteredStock()}>{(item) => <tr><td><input type="checkbox" aria-label={`${item.batch_number} auswählen`} checked={selectedRows().includes(item.id)} onChange={(event) => setSelectedRows(event.currentTarget.checked ? [...selectedRows(), item.id] : selectedRows().filter((id) => id !== item.id))} /></td><td class="product-cell">{product(item.product_id)?.name ?? "Unbekannt"}</td><td>{item.batch_number}</td><td class="quantity-cell">{quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</td><td>{dateLabel(item.expiry_date)}</td><td><ExpiryBadge date={item.expiry_date} /></td><td><div class="row-actions"><button class="text-button" onClick={() => openStockOperation(item, "remove")}>Entnehmen</button><button class="text-button" onClick={() => openStockOperation(item, "transfer")}>Umlagern</button></div></td></tr>}</For>
+                  <div class="table-card stock-table"><table><thead><tr><th>Produkt</th><th>Charge</th><th>Menge</th><th>Ablaufdatum</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
+                    <For each={filteredStock()}>{(item) => <tr><td class="product-cell">{product(item.product_id)?.name ?? "Unbekannt"}</td><td>{item.batch_number}</td><td class="quantity-cell">{quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</td><td>{dateLabel(item.expiry_date)}</td><td><ExpiryBadge date={item.expiry_date} /></td><td><div class="row-actions"><button class="text-button" onClick={() => openStockOperation(item, "remove")}>Entnehmen</button><button class="text-button" onClick={() => openStockOperation(item, "transfer")}>Umlagern</button></div></td></tr>}</For>
                     </tbody></table><Show when={!filteredStock().length}><div class="table-empty">Keine passenden Bestandspositionen gefunden.</div></Show></div>
                 </section>
               </Show>
@@ -712,10 +714,11 @@ export default function LagerApp() {
                 </Show>
                 <Show when={modal() === "bulk-remove"}>
                   <form class="form-stack" onSubmit={submitBulkRemoval}>
-                    <p class="form-hint">Lege die Entnahmemenge je ausgewählter Position fest.</p>
-                    <div class="operation-list"><For each={stock().filter((item) => selectedRows().includes(item.id))}>{(item) =>
-                      <div class="operation-row"><div class="operation-copy"><strong>{product(item.product_id)?.name ?? "Unbekannt"}</strong><span>{item.batch_number} · verfügbar {quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</span></div>
-                        <label class="operation-quantity">Menge<input name={`quantity_${item.id}`} type="number" min="0.001" max={item.quantity} step="0.001" value={bulkRemovalRequests()[item.id]?.quantity ?? item.quantity} required /></label>
+                    <p class="form-hint">Suche nach Produkt oder Charge und wähle mehrere Positionen mit den gewünschten Mengen aus.</p>
+                    <input aria-label="Positionen suchen" value={bulkSearch()} onInput={(event) => setBulkSearch(event.currentTarget.value)} placeholder="Produkt oder Charge suchen …" />
+                    <div class="operation-list"><For each={stockForLocation().filter((item) => selectedRows().includes(item.id) || !bulkSearch().trim() || (product(item.product_id)?.name ?? "").toLocaleLowerCase("de").includes(bulkSearch().trim().toLocaleLowerCase("de")) || item.batch_number.toLocaleLowerCase("de").includes(bulkSearch().trim().toLocaleLowerCase("de")))}>{(item) =>
+                      <div class="operation-row"><label class="operation-select"><input type="checkbox" checked={selectedRows().includes(item.id)} onChange={(event) => setSelectedRows(event.currentTarget.checked ? [...selectedRows(), item.id] : selectedRows().filter((id) => id !== item.id))} /><span class="operation-copy"><strong>{product(item.product_id)?.name ?? "Unbekannt"}</strong><span>{item.batch_number} · verfügbar {quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</span></span></label>
+                        <label class="operation-quantity">Menge<input name={`quantity_${item.id}`} type="number" min="0.001" max={item.quantity} step="0.001" value={bulkRemovalRequests()[item.id]?.quantity ?? item.quantity} required disabled={!selectedRows().includes(item.id)} /></label>
                       </div>
                     }</For></div>
                     <button class="button button-danger full" disabled={saving()}>{saving() ? "Wird gebucht …" : "Entnahmen buchen"}</button>
