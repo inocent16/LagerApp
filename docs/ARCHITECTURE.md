@@ -1,54 +1,162 @@
 # LagerApp – Architektur
 
-Stand: 2026-12-11. Zielarchitektur und UI-Grundgerüst; Paketversionen sind im `package.json` fest gepinnt.
+Stand: 2026-12-09. Zielarchitektur beschlossen; konkrete Paketversionen und APIs vor Scaffold gegen aktuelle offizielle Releases prüfen.
 
 ## Stack
-- SolidJS 2.x und offizieller Solid Router 2.x
-- Vite mit offiziellem `@solidjs/vite-plugin` im Start-/SSR-Modus sowie dateibasierter Routenauflösung
+- SolidJS 2.x
+- Solid Start-Mode auf Vite für Fullstack/SSR über den offiziellen Solid-2-Vite-Plugin-Stack
+- Offizieller Solid Router 2.x
 - TypeScript
 - Supabase PostgreSQL und Supabase Auth
-- `@supabase/ssr` für Cookie-kompatible Clients
-- Zod, Vitest; Playwright und pgTAP für weiterführende Tests
+- Server-Funktionen mit gekapselter Supabase-SSR-Integration über @supabase/ssr
+- Zod, Vitest, Playwright und pgTAP/Supabase CLI
 
-**Kompatibilitätshinweis:** SolidStart 2.xs veröffentlichtes App-Template basiert weiterhin auf Solid 1.x und Router 1.x. Da dieses Projekt ausdrücklich Solid 2.x und Router 2.x festgelegt hat, verwendet das Scaffold das offizielle Solid-2-Vite-Start-Template statt das inkompatible `@solidjs/start`-Template. Das ist eine bewusste Anpassung der Framework-Integration, keine Änderung des Solid-2-/Router-2-Ziels.
+TanStack Start wird nicht als Solid-2-Framework vorausgesetzt. TanStack Query wird in V0.1 nicht zusätzlich eingeführt; asynchrone Datenzugriffe sollen zunächst über Solid-Start-/Router-Mechanismen laufen. Konkrete Release-Kompatibilität vor Scaffold prüfen, Paketversionen pinnen und Lockfile committen.
 
 ## Datenmodell
-- `workspaces`: Mandantencontainer.
-- `workspace_members`: Benutzerzuordnung und Rolle (owner/admin/member).
-- `locations`: flache, workspacebezogene Standorte.
-- `products`: workspacebezogene Produktstammdaten mit Basiseinheit.
-- `stock_items`: standortgebundene Materialposten mit Produkt, Pflicht-Charge, optionalem Ablaufdatum und positiver NUMERIC(14,3)-Menge.
-- `stock_movements`: unveränderliche Snapshot-Historie für receipt, transfer und removal.
 
-Die Identität eines Materialpostens ist Workspace + Standort + Produkt + Charge + Ablaufdatum. NULL-Ablaufdaten werden im Unique Constraint als gleich behandelt. Standort und Produkt müssen zum selben Workspace gehören.
+### workspaces
+- id UUID PK
+- name TEXT NOT NULL
+- created_at TIMESTAMPTZ
 
-## Bestandsoperationen
-- Einlagerung ausschließlich über idempotente `add_stock`-RPC.
-- Entnahme ausschließlich über idempotente `remove_stock`-RPC.
-- Umlagerung ausschließlich über atomare `transfer_stock`-RPC.
-- Direkte Client-Updates von Bestandsmengen und Schreibzugriffe auf die Bewegungshistorie sind gesperrt.
-- Der Client zeigt Erfolg erst nach erfolgreicher RPC-Antwort.
+### workspace_members
+- workspace_id UUID
+- user_id UUID (auth.users)
+- role TEXT (owner/admin/member)
+- created_at TIMESTAMPTZ
+- PK (workspace_id, user_id)
 
-## Mandantentrennung
-RLS ist auf allen sechs Anwendungstabellen aktiviert. Policies prüfen die Workspace-Mitgliedschaft; Rollen sind nicht aus editierbaren User-Metadaten abgeleitet. Bestandsoperationen prüfen zusätzlich die Mitgliedschaft in der Datenbankfunktion.
+### locations
+- id UUID PK
+- workspace_id UUID
+- name TEXT NOT NULL
+- code TEXT NULL
+- is_active BOOLEAN NOT NULL DEFAULT true
+- created_at, updated_at
+- Flach, ohne Parent-Feld.
 
-## Frontend-Module
-- `src/components/LagerApp.tsx`: responsive App-Shell, Auth-Flow, Navigation und UI.
-- `src/lib/supabase`: Supabase-Client.
-- `src/lib/validation.ts`: Zod-Validierung der Eingaben.
-- `src/lib/types.ts`: fachliche Frontend-Typen.
-- `src/routes` und `src/router.ts`: Solid-2-Routen.
-- `supabase/migrations` und `supabase/tests`: versionierte Datenbankänderungen und pgTAP-Tests.
+### products
+- id UUID PK
+- workspace_id UUID
+- name TEXT NOT NULL
+- manufacturer TEXT NULL
+- description TEXT NULL
+- unit TEXT NOT NULL
+- created_at, updated_at
 
-## Umsetzungsstatus
-Das Frontend-Grundgerüst deckt Anmeldung/Registrierung, Workspace-Erstellung und -Wechsel, Standort- und Produktverwaltung, Einlagerung, Entnahme, Umlagerung, Sammelentnahme sowie Bewegungs-/Ablaufübersicht ab.
+### stock_items
+- id UUID PK
+- workspace_id UUID
+- location_id UUID
+- product_id UUID
+- batch_number TEXT NOT NULL
+- expiry_date DATE NULL
+- quantity NUMERIC(14,3) NOT NULL CHECK (quantity > 0)
+- created_at, updated_at
 
-Die aktuelle Datenintegration nutzt den Supabase-Browserclient mit dem Publishable-/Anon-Key; RLS und RPCs bleiben die Sicherheitsgrenze. Die serverseitige SSR-Cookie-Integration in dedizierte Serverfunktionen, generierte Datenbanktypen, automatisierte E2E-Tests und CI sind noch ausstehend. Bis dahin wird die App nicht als vollständig produktionsreif betrachtet.
+Location und Product müssen zum selben Workspace gehören. Dies mit zusammengesetzten Unique-/Foreign-Key-Constraints oder gleichwertiger Datenbankintegrität sicherstellen.
 
-## Datenbankstatus
-- Initialmigration `20261209072000_initial_schema.sql` ist auf Production registriert.
-- Sechs Anwendungstabellen vorhanden, RLS auf allen sechs aktiviert.
-- RPCs `create_workspace`, `add_stock`, `remove_stock` und `transfer_stock` sind vorhanden.
-- 64/64 lokale pgTAP-Tests und Schema-Lint waren laut vorherigem Projektstand erfolgreich.
-- Die in den Projektnotizen erwähnte Folge-Migration für Foreign-Key-Indizes ist noch nicht in der Remote-Migrationshistorie registriert; die Remote-Migrationsliste enthält aktuell nur `20261209072000`.
-- Keine Produktionsschemaänderung war für das Frontend-Grundgerüst erforderlich.
+Identitätsconstraint:
+UNIQUE NULLS NOT DISTINCT (workspace_id, location_id, product_id, batch_number, expiry_date)
+
+NULL-Ablaufdaten gelten für Eindeutigkeit als gleich. NULL bleibt von einem konkreten Datum verschieden. PostgreSQL-Unterstützung vor Migration prüfen.
+
+### stock_movements
+Unveränderliche Bewegungshistorie:
+- id UUID PK
+- workspace_id UUID
+- movement_type TEXT ('receipt', 'transfer' oder 'removal')
+- product_id UUID
+- source_stock_item_id UUID NULL (bei Transfer und Entnahme; Quellposten kann danach gelöscht sein)
+- batch_number TEXT NOT NULL
+- expiry_date DATE NULL
+- from_location_id UUID NULL (bei receipt NULL)
+- to_location_id UUID NULL (bei Entnahme NULL)
+- quantity NUMERIC(14,3) CHECK (quantity > 0)
+- unit TEXT (Snapshot)
+- actor_user_id UUID
+- idempotency_key UUID
+- note TEXT NULL
+- created_at TIMESTAMPTZ
+
+Historische Daten sind Snapshot-Daten. Fremdschlüssel auf Produkt und Standorte sichern Workspace-Konsistenz; Stammdaten werden archiviert statt gelöscht. Der Quellposten selbst erhält bewusst keinen FK, weil ein vollständig geleerter Quellposten entfernt wird.
+
+## Bestandszugang
+Neue Bestände werden ausschließlich über `add_stock` angelegt:
+- Benutzer und Workspace-Mitgliedschaft validieren.
+- Standort und Produkt im Workspace sowie aktiv prüfen.
+- Identität per Advisory Lock serialisieren.
+- Per UNIQUE-Constraint atomar einfügen oder identischen Posten mengenmäßig erhöhen.
+- Zugang als unveränderliche `receipt`-Bewegung protokollieren.
+- Request-Idempotenz über Workspace, Benutzer und Schlüssel sicherstellen.
+
+Direkte INSERT-/UPDATE-Rechte auf Bestandsmengen sind für Client-Rollen nicht vorgesehen.
+
+## Bestandsentnahme
+Eine PostgreSQL-RPC-Funktion `remove_stock` bucht eine Entnahme atomar:
+- Benutzer und Workspace-Mitgliedschaft prüfen.
+- Quellposten sperren und verfügbare Menge prüfen.
+- Teilentnahme: Menge reduzieren.
+- Vollständige Entnahme: Materialposten bei exakt erreichter Menge null löschen.
+- Eine unveränderliche `removal`-Bewegung mit Produkt, Charge, Ablaufdatum, Standort, Menge, Einheit, Benutzer und Quellposten-ID speichern.
+- Idempotenzschlüssel gegen doppelte Wiederholung absichern.
+- Bei Fehler vollständig zurückrollen.
+
+Die Entnahme ist auch für bereits archivierte Standorte oder Produkte zulässig, damit vorhandene Bestände abgebaut werden können. Die Bewegungs-Snapshotdaten bleiben nach dem Löschen des Materialpostens erhalten.
+
+## Atomare Umlagerung
+Eine PostgreSQL-RPC-Funktion erledigt alles in einer Transaktion:
+- Benutzer und Workspace-Mitgliedschaft/Rolle validieren.
+- Quell-/Zielstandort im selben Workspace und aktiv prüfen; Quelle != Ziel.
+- Quellposten anhand Standort, Produkt, Charge, Ablaufdatum finden und FOR UPDATE sperren.
+- Menge validieren.
+- Zielposten mit identischer Identität finden.
+- Zielmenge atomar erhöhen oder neuen Posten anlegen.
+- Quellmenge reduzieren; bei exakt null Quellposten löschen.
+- Bewegung vom Typ `transfer` protokollieren.
+- Idempotenzschlüssel gegen doppelte Wiederholung absichern.
+- Bei Fehler Rollback.
+
+Sperrreihenfolge konsistent halten, Unique Constraint als Race-Condition-Schutz verwenden und parallele Transfers testen.
+
+Bevorzugt SECURITY INVOKER. Privilegierte Ausführung nur nach konkreter Begründung; dann Funktion in nicht exponiertem Schema, festes search_path, strikte auth.uid()- und Mitgliedschaftsprüfung, eingeschränkte EXECUTE-Grants und Security-Review. SECURITY DEFINER niemals pauschal zur Umgehung von RLS verwenden.
+
+## Implementierungsstand Datenbank V0.1 (Stand 2026-12-11)
+- Die Initialmigration `supabase/migrations/20261209072000_initial_schema.sql` ist auf Supabase Production angewendet; `npx supabase migration list --remote` bestätigt Version `20261209072000`.
+- Die sechs Anwendungstabellen (`workspaces`, `workspace_members`, `locations`, `products`, `stock_items`, `stock_movements`) sind vorhanden. RLS ist auf allen sechs Tabellen aktiviert.
+- pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, Teil-/Vollentnahme mit Löschung des leeren Postens, atomare Umlagerungs-Rollbacks, Idempotenz und Workspace-Isolation). Lokal bestanden 64/64 Tests; `supabase db lint --level error` meldete keine Schemafehler.
+- Vier zusätzliche Foreign-Key-Indizes wurden zunächst manuell über den Supabase SQL Editor direkt auf Production angelegt: `stock_items(workspace_id, product_id)`, `stock_movements(workspace_id, product_id)`, `stock_movements(workspace_id, from_location_id)` und `stock_movements(workspace_id, to_location_id)`.
+- Die Anweisungen sind inzwischen als idempotente Folge-Migration `supabase/migrations/20261211014000_add_stock_foreign_key_indexes.sql` versioniert (`CREATE INDEX IF NOT EXISTS`). **Die SQL-Anweisungen wurden bereits manuell auf Production ausgeführt; die Folge-Migration ist dort noch nicht in der Migrationshistorie registriert.** Nach lokalem Test kann `npx supabase db push --dry-run --remote` geprüft und anschließend `npx supabase db push --remote` ausgeführt werden. `IF NOT EXISTS` verhindert dabei eine doppelte Indexanlage.
+- `.env`-Dateien und Secrets bleiben ausgeschlossen.
+
+## Mandantentrennung / RLS
+- RLS auf allen exponierten Tabellen.
+- Workspace-Mitgliedschaft und erforderliche Rolle in jeder Policy prüfen.
+- V0.1: alle Mitglieder pflegen Standorte/Produkte und buchen Bestand; Owner/Admin verwalten Workspace und Mitgliedschaften. Feinere Rechte folgen später.
+- TO authenticated allein ist keine ausreichende Autorisierung.
+- UPDATE-Policies benötigen USING und WITH CHECK.
+- Keine Autorisierung anhand user_metadata.
+- Views später mit security_invoker oder anderweitig sicher kapseln.
+- Data-API-Grants getrennt von RLS prüfen.
+- Fremd-Workspace-Zugriffe in Tests negativ prüfen.
+
+## Vorgeschlagene Struktur
+src/routes, src/components, src/features/locations, products, stock, movements, src/lib/supabase, validation, permissions, types.  
+supabase/migrations und supabase/tests.
+
+## Umsetzungsregeln
+Keine Secrets im Repository. .env.example nur mit Variablennamen/Platzhaltern. Paketversionen pinnen, Lockfile und generierte DB-Typen committen. Kritische Geschäftslogik nicht nur im Client implementieren.
+
+
+## Frontend-Scaffold (2026-12-11)
+
+Das UI-Scaffold übernimmt die Navigation, Kennzahlen, Ablaufhinweise, Standortkarten, Bestandsfilter, Chargenaktionen und Bewegungsübersicht aus der Figma-Referenz. Es ist in SolidJS 2.x und Solid Router 2.x umgesetzt; die Daten werden aus den bestehenden Workspace-Tabellen gelesen.
+
+**Framework-Kompatibilität:** Das aktuelle offizielle SolidStart-2-Grundgerüst verwendet weiterhin Solid 1.x und Router 1.x. Um die akzeptierte Solid-2-/Router-2-Architektur nicht durch inkompatible Major-Versionen zu unterlaufen, nutzt das Scaffold `@solidjs/vite-plugin` im `start: true`- und `ssr: true`-Modus, `filesystem-routing` sowie `@solidjs/router` 2.x. Das ist die Vite-basierte Start-/SSR-Integration für den beschlossenen Solid-2-Stack.
+
+Implementiert sind Authentifizierung, Workspace-Erstellung und -Wechsel, Standort- und Produktstammdaten, Einlagerung, Entnahme, Umlagerung, Sammelentnahme sowie Bewegungs- und Ablaufübersichten. Bestandsänderungen werden ausschließlich über `add_stock`, `remove_stock` und `transfer_stock` gebucht. Die Oberfläche zeigt eine erfolgreiche Buchung erst nach erfolgreicher RPC-Antwort an.
+
+Die aktuelle Datenintegration verwendet `@supabase/ssr` mit einem Browserclient und Publishable-/Anon-Key. Die dedizierte serverseitige Cookie-Integration in Server-Funktionen, generierte Datenbanktypen, E2E-Tests und CI sind noch ausstehend. Die Anwendung ist daher ein funktionsfähiger Implementierungsstand, aber noch nicht als vollständig produktionsreif freigegeben.
+
+Die Production-Migrationsliste wurde beim Scaffold-Abgleich geprüft: aktuell ist `20261209072000_initial_schema` registriert. Die sechs Tabellen, aktivierte RLS-Regeln und die vier RPC-Endpunkte `create_workspace`, `add_stock`, `remove_stock` und `transfer_stock` sind vorhanden. Für das Frontend war keine Änderung am Production-Schema erforderlich.
