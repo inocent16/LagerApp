@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import type { User } from "@supabase/supabase-js";
 import { supabase, hasSupabaseConfig } from "~/lib/supabase/client";
 import type { Location, MovementType, Page, Product, StockItem, StockMovement, WorkspaceMembership } from "~/lib/types";
@@ -131,29 +131,35 @@ export default function LagerApp() {
     }
   }
 
-  onMount(async () => {
-    if (!supabase) { setLoading(false); return; }
-    try {
-      const { data } = await supabase.auth.getSession();
-      if (data.session?.user) {
-        setUser(data.session.user);
-        await loadMemberships(data.session.user);
-      }
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
+  onSettled(() => {
+    if (!supabase) {
       setLoading(false);
+      return;
     }
-    supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        void loadMemberships(session.user).catch((cause) => setError(errorText(cause)));
-      } else {
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const activeUser = session?.user ?? null;
+      setUser(activeUser);
+
+      if (!activeUser) {
         setMemberships([]);
         setWorkspaceId("");
         clearData();
+        setLoading(false);
+        return;
       }
+
+      // Token refreshes do not change workspace membership; avoid a full
+      // reload every time Supabase rotates the access token.
+      if (event === "TOKEN_REFRESHED") return;
+
+      setLoading(true);
+      void loadMemberships(activeUser)
+        .catch((cause) => setError(errorText(cause)))
+        .finally(() => setLoading(false));
     });
+
+    return () => subscription.unsubscribe();
   });
 
   async function authenticate(event: SubmitEvent) {
@@ -168,10 +174,8 @@ export default function LagerApp() {
         ? await supabase.auth.signInWithPassword({ email, password })
         : await supabase.auth.signUp({ email, password });
       if (result.error) throw result.error;
-      if (result.data.user) {
-        setUser(result.data.user);
-        if (result.data.session) await loadMemberships(result.data.user);
-        else flash("Bitte bestätige deine E-Mail-Adresse, bevor du dich anmeldest.");
+      if (result.data.user && !result.data.session) {
+        flash("Bitte bestätige deine E-Mail-Adresse, bevor du dich anmeldest.");
       }
     } catch (cause) { setError(errorText(cause)); }
     finally { setSaving(false); }
@@ -436,7 +440,7 @@ export default function LagerApp() {
               <p class="nav-caption">MENÜ</p>
               <nav class="side-nav" aria-label="Hauptnavigation">
                 <For each={nav}>{(item) =>
-                  <button classList={{ "nav-item": true, active: page() === item.id }} onClick={() => { setPage(item.id); setSelectedLocation(""); }}>
+                  <button class={{ "nav-item": true, active: page() === item.id }} onClick={() => { setPage(item.id); setSelectedLocation(""); }}>
                     <span class="nav-icon">{item.icon}</span><span>{item.label}</span>
                     <Show when={item.id === "stock"}><span class="nav-count">{stock().length}</span></Show>
                   </button>
@@ -492,7 +496,7 @@ export default function LagerApp() {
                 <section class="section-block">
                   <div class="section-heading"><div><p class="eyebrow">LAGERSTRUKTUR</p><h2>Alle Standorte</h2><p class="muted">Flache Standortliste – ohne verschachtelte Gebäude- oder Regalstruktur.</p></div><button class="button button-primary" onClick={() => setModal("location")}>＋ Standort anlegen</button></div>
                   <div class="location-grid">
-                    <For each={locations()}>{(item) => <article classList={{ "location-card": true, archived: !item.is_active }}>
+                    <For each={locations()}>{(item) => <article class={{ "location-card": true, archived: !item.is_active }}>
                       <span class="location-card-icon">⌖</span><strong>{item.name}</strong><span>{item.code || "Kein Standortcode"}</span><span class="location-stock-count">{stock().filter((row) => row.location_id === item.id).length} Posten</span>
                       <Show when={item.is_active}><button class="button button-secondary small" onClick={() => openStock(item.id)}>Bestand öffnen →</button><button class="icon-button archive-action" title="Standort archivieren" onClick={() => archiveLocation(item)}>⋯</button></Show>
                       <Show when={!item.is_active}><span class="status-pill status-muted">Archiviert</span></Show>
@@ -512,7 +516,7 @@ export default function LagerApp() {
                     </div>
                   </div>
                   <div class="filter-tabs" role="group" aria-label="Ablauffilter">
-                    <For each={[["all","Alle Chargen"],["soon","Läuft bald ab"],["expired","Abgelaufen"],["none","Ohne Ablaufdatum"]] as [ExpiryFilter,string][]}>{([id,label]) => <button classList={{ "filter-tab": true, active: expiryFilter() === id }} onClick={() => setExpiryFilter(id)}>{label}</button>}</For>
+                    <For each={[["all","Alle Chargen"],["soon","Läuft bald ab"],["expired","Abgelaufen"],["none","Ohne Ablaufdatum"]] as [ExpiryFilter,string][]}>{([id,label]) => <button class={{ "filter-tab": true, active: expiryFilter() === id }} onClick={() => setExpiryFilter(id)}>{label}</button>}</For>
                   </div>
                   <div class="table-card stock-table"><table><thead><tr><th><input type="checkbox" aria-label="Alle sichtbaren auswählen" checked={filteredStock().length > 0 && filteredStock().every((item) => selectedRows().includes(item.id))} onChange={(event) => setSelectedRows(event.currentTarget.checked ? filteredStock().map((item) => item.id) : [])} /></th><th>Produkt</th><th>Charge</th><th>Standort</th><th>Menge</th><th>Ablaufdatum</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
                     <For each={filteredStock()}>{(item) => <tr><td><input type="checkbox" aria-label={`${item.batch_number} auswählen`} checked={selectedRows().includes(item.id)} onChange={(event) => setSelectedRows(event.currentTarget.checked ? [...selectedRows(), item.id] : selectedRows().filter((id) => id !== item.id))} /></td><td class="product-cell">{product(item.product_id)?.name ?? "Unbekannt"}</td><td>{item.batch_number}</td><td>{location(item.location_id)?.name ?? "–"}</td><td class="quantity-cell">{quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</td><td>{dateLabel(item.expiry_date)}</td><td><ExpiryBadge date={item.expiry_date} /></td><td><div class="row-actions"><button class="text-button" onClick={() => { setActiveItem(item); setModal("remove"); }}>Entnehmen</button><button class="text-button" onClick={() => { setActiveItem(item); setModal("transfer"); }}>Umlagern</button></div></td></tr>}</For>
@@ -524,14 +528,14 @@ export default function LagerApp() {
                 <section class="section-block">
                   <div class="section-heading"><div><p class="eyebrow">NACHVOLLZIEHBARKEIT</p><h2>Bewegungshistorie</h2><p class="muted">Unveränderliche Historie der Einlagerungen, Entnahmen und Umlagerungen.</p></div></div>
                   <div class="table-card"><table><thead><tr><th>Vorgang</th><th>Produkt / Charge</th><th>Von</th><th>Nach</th><th>Menge</th><th>Benutzer</th><th>Zeitpunkt</th></tr></thead><tbody>
-                    <For each={movements()}>{(item) => <tr><td><span classList={{ "movement-type": true, receipt: item.movement_type === "receipt", transfer: item.movement_type === "transfer", removal: item.movement_type === "removal" }}>{movementLabel(item.movement_type)}</span></td><td><strong>{product(item.product_id)?.name ?? "Produkt archiviert"}</strong><small class="sub-cell">{item.batch_number}</small></td><td>{location(item.from_location_id)?.name ?? "–"}</td><td>{location(item.to_location_id)?.name ?? "–"}</td><td>{quantityLabel(Number(item.quantity), item.unit)}</td><td><span class="actor-id" title={item.actor_user_id}>{item.actor_user_id.slice(0, 8)}…</span></td><td>{new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.created_at))}</td></tr>}</For>
+                    <For each={movements()}>{(item) => <tr><td><span class={{ "movement-type": true, receipt: item.movement_type === "receipt", transfer: item.movement_type === "transfer", removal: item.movement_type === "removal" }}>{movementLabel(item.movement_type)}</span></td><td><strong>{product(item.product_id)?.name ?? "Produkt archiviert"}</strong><small class="sub-cell">{item.batch_number}</small></td><td>{location(item.from_location_id)?.name ?? "–"}</td><td>{location(item.to_location_id)?.name ?? "–"}</td><td>{quantityLabel(Number(item.quantity), item.unit)}</td><td><span class="actor-id" title={item.actor_user_id}>{item.actor_user_id.slice(0, 8)}…</span></td><td>{new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "short" }).format(new Date(item.created_at))}</td></tr>}</For>
                   </tbody></table><Show when={!movements().length}><div class="table-empty">Noch keine Bewegungen vorhanden.</div></Show></div>
                 </section>
               </Show>
             </main>
 
             <nav class="mobile-nav" aria-label="Mobile Navigation">
-              <For each={nav}>{(item) => <button classList={{ active: page() === item.id }} onClick={() => { setPage(item.id); setSelectedLocation(""); }}><span>{item.icon}</span><small>{item.label}</small></button>}</For>
+              <For each={nav}>{(item) => <button class={{ active: page() === item.id }} onClick={() => { setPage(item.id); setSelectedLocation(""); }}><span>{item.icon}</span><small>{item.label}</small></button>}</For>
             </nav>
           </div>
 
@@ -584,7 +588,7 @@ export default function LagerApp() {
 
 function ExpiryBadge(props: { date: string | null }) {
   const state = expiryState(props.date);
-  return <span classList={{ "status-pill": true, "status-good": state === "valid", "status-warning": state === "soon", "status-danger": state === "expired", "status-muted": state === "none" }}>
+  return <span class={{ "status-pill": true, "status-good": state === "valid", "status-warning": state === "soon", "status-danger": state === "expired", "status-muted": state === "none" }}>
     {state === "valid" ? "Gültig" : state === "soon" ? "Läuft bald ab" : state === "expired" ? "Abgelaufen" : "Ohne Datum"}
   </span>;
 }

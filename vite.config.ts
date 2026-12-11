@@ -9,7 +9,7 @@ export default defineConfig({
   },
   plugins: [
     solid({ start: true, extensions: [".jsx", ".tsx"], diagnostics: true, ssr: true }),
-    fileRoutes({ types: true }),
+    fileRoutes(),
   ],
   server: { port: 3000 },
   build: { target: "esnext", assetsInlineLimit: 0 },
