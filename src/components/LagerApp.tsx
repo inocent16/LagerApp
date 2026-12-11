@@ -14,7 +14,7 @@ const nav: { id: Page; label: string; icon: string }[] = [
   { id: "movements", label: "Bewegungen", icon: "↔" },
 ];
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const dateLabel = (value: string | null) => value
   ? new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(value + "T12:00:00"))
   : "Kein Ablaufdatum";
@@ -70,7 +70,7 @@ export default function LagerApp() {
   });
   const expiring = () => stock().filter((item) => expiryState(item.expiry_date) === "soon" || expiryState(item.expiry_date) === "expired")
     .sort((a, b) => (a.expiry_date ?? "").localeCompare(b.expiry_date ?? ""));
-  const totalUnits = () => stock().reduce((sum, item) => sum + Number(item.quantity), 0);
+  const distinctProductsInStock = () => new Set(stock().map((item) => item.product_id)).size;
   const workspaceLabel = () => currentWorkspace()?.workspaces?.name ?? "Mein Lager";
 
   const flash = (text: string) => {
@@ -437,7 +437,7 @@ export default function LagerApp() {
                 <section class="stats-grid">
                   <article class="stat-card"><div class="stat-icon blue">⌖</div><span>Aktive Standorte</span><strong>{activeLocations().length}</strong><small>im Workspace</small></article>
                   <article class="stat-card"><div class="stat-icon red">▤</div><span>Chargen / Posten</span><strong>{stock().length}</strong><small>aktuell eingelagert</small></article>
-                  <article class="stat-card"><div class="stat-icon green">◫</div><span>Gesamtmenge</span><strong>{new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3, notation: "compact" }).format(totalUnits())}</strong><small>über alle Einheiten</small></article>
+                  <article class="stat-card"><div class="stat-icon green">◫</div><span>Produkte im Bestand</span><strong>{distinctProductsInStock()}</strong><small>mit aktuellem Bestand</small></article>
                 </section>
                 <section class="section-block">
                   <div class="section-heading"><div><p class="eyebrow">AUFMERKSAM BLEIBEN</p><h2>Läuft bald ab</h2><p class="muted">Chargen mit Ablaufdatum innerhalb der nächsten 30 Tage oder bereits überschritten.</p></div><button class="text-button" onClick={() => { setPage("stock"); setExpiryFilter("soon"); }}>Bestand ansehen →</button></div>
