@@ -142,10 +142,15 @@ export default function App() {
         if (error) throw error;
       }
     } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const isNetworkFailure =
+        error instanceof TypeError && /fetch/i.test(message)
+        || /failed to fetch|networkerror|load failed/i.test(message);
+
       setAuthError(
-        error instanceof Error
-          ? error.message
-          : "Die Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.",
+        isNetworkFailure
+          ? "Supabase ist vom Browser aus nicht erreichbar. Prüfe die Werte in .env (Projekt-URL und Publishable Key), starte npm run dev danach neu und versuche es erneut. Falls es weiter fehlschlägt, prüfe Browser-Erweiterungen/Firewall und die Browser-Konsole auf CORS- oder Netzwerkfehler."
+          : message || "Die Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.",
       );
     } finally {
       setAuthBusy(false);

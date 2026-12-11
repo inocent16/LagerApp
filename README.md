@@ -56,9 +56,9 @@ npm --version
    Copy-Item .env.example .env
    ```
 
-4. In der Datei `.env` die beiden Werte aus dem Supabase-Dashboard **LagerApp** eintragen:
-   - `VITE_SUPABASE_URL`: Projekt-URL.
-   - `VITE_SUPABASE_PUBLISHABLE_KEY`: Publishable Key (kein Secret-/Service-Role-Key).
+4. Die Datei `.env.example` enthält bereits die Projekt-URL und den aktiven Publishable Key des Supabase-Projekts **LagerApp**. Kopiere beide Werte unverändert in `.env`. Falls du ein bestehendes `.env` aus einem älteren Stand hast, aktualisiere es manuell; `cp` / `Copy-Item` überschreibt eine vorhandene Datei nicht automatisch.
+   - `VITE_SUPABASE_URL`: `https://aknjbehvsmpxhlxrpkvm.supabase.co`.
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`: aktiver `sb_publishable_…`-Key aus `.env.example`. Dieser Key ist ausdrücklich für Browser-Apps vorgesehen; niemals einen Secret-/Service-Role-Key verwenden.
 
 5. Entwicklungsserver starten:
 

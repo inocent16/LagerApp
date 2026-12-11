@@ -10,6 +10,18 @@ function getSupabaseConfigError(): string | null {
     return "VITE_SUPABASE_PUBLISHABLE_KEY fehlt in deiner .env-Datei.";
   }
 
+  if (/YOUR_PROJECT_REF|DEIN-PROJEKT/i.test(supabaseUrl)
+      || /YOUR_KEY|DEIN_KEY/i.test(supabasePublishableKey)) {
+    return "In deiner .env-Datei stehen noch Platzhalter. Kopiere die aktuellen Werte aus .env.example.";
+  }
+
+  if (
+    !supabasePublishableKey.startsWith("sb_publishable_")
+    && !supabasePublishableKey.startsWith("eyJ")
+  ) {
+    return "Der Supabase-Key muss ein Publishable Key (sb_publishable_…) oder ein Legacy anon Key sein.";
+  }
+
   try {
     const url = new URL(supabaseUrl);
     if (url.protocol !== "https:" && url.protocol !== "http:") {
