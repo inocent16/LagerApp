@@ -45,3 +45,10 @@ Die `.env.example` enthält bereits die Project URL und den öffentlichen Publis
 - [UX-Designreferenz](docs/UX-DESIGN-PROTOTYPE.md)
 - [Entwicklungsnotizen](docs/DEVNOTES.md)
 - [Roadmap](docs/ROADMAP.md)
+
+
+## Administration
+
+Der Administrationsbereich ist in die Reiter **Workspaces** und **Benutzer** getrennt. Administratoren sehen alle Workspaces sowie sämtliche registrierten Supabase-Auth-Konten – auch Konten ohne Workspace-Zuordnung. Im Benutzer-Reiter werden Registrierungsdatum, letzte Anmeldung, E-Mail-Bestätigung, Workspace-Zuordnungen und Kontostatus angezeigt. Konten können gesperrt und wieder freigeschaltet werden; die Kontolöschung ist bewusst keine Schnellaktion.
+
+Die globale Kontenliste und privilegierte Auth-Aktionen laufen ausschließlich über die Edge Function `admin-console`. Vor dem Aufruf prüft sie die angemeldete Sitzung und eine bestehende Owner-/Admin-Mitgliedschaft. Der Secret-/Service-Role-Key wird nur serverseitig verwendet. Die Funktion liegt unter `supabase/functions/admin-console/index.ts` und muss separat in das Supabase-Projekt deployt werden. Sie ist durch die Repository-Änderung noch nicht in Production aktiv.
