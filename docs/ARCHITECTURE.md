@@ -161,3 +161,12 @@ Implementiert sind Authentifizierung, Workspace-Erstellung und -Wechsel, Standor
 Die aktuelle Datenintegration verwendet `@supabase/ssr` mit einem Browserclient und Publishable-/Anon-Key. Die dedizierte serverseitige Cookie-Integration in Server-Funktionen, generierte Datenbanktypen, E2E-Tests und CI sind noch ausstehend. Die Anwendung ist daher ein funktionsfähiger Implementierungsstand, aber noch nicht als vollständig produktionsreif freigegeben.
 
 Die Production-Migrationsliste wurde beim Scaffold-Abgleich geprüft: aktuell ist `20261209072000_initial_schema` registriert. Die sechs Tabellen, aktivierte RLS-Regeln und die vier RPC-Endpunkte `create_workspace`, `add_stock`, `remove_stock` und `transfer_stock` sind vorhanden. Für das Frontend war keine Änderung am Production-Schema erforderlich.
+
+
+## Administrationsbereich und Auth-Benutzer
+
+Der Administrationsbereich besitzt die Reiter Workspaces und Benutzer. Die Workspace-Liste und die Workspace-Mitgliedschaften werden für Owner/Admins zentral geladen. Die globale Benutzerliste stammt aus Supabase Auth (`auth.admin.listUsers`) und enthält damit auch registrierte Konten ohne Zeile in `public.workspace_members`.
+
+Privilegierte Lese- und Schreiboperationen laufen ausschließlich über `supabase/functions/admin-console/index.ts`. Die Funktion prüft zuerst die aktuelle Benutzersitzung und die Owner-/Admin-Mitgliedschaft über einen nutzergebundenen Client. Erst danach verwendet sie den serverseitigen Secret-/Service-Role-Key für die Auth-Admin-API und projektweite Workspace-Verwaltung. Die Funktion erlaubt Workspace-Umbenennung, Mitgliedschaftszuweisung, Rollenänderung, Entzug, Kontosperrung und Entsperrung. Inhaberrollen und das eigene Konto sind vor kritischen Aktionen geschützt; eine Kontolöschung wird nicht angeboten.
+
+**Deploymentstatus:** Der Edge-Function-Quellcode liegt im Repository. In Supabase wurde noch keine Edge Function angelegt oder deployed; das bestehende Projekt hatte bei der Prüfung keine deployten Functions. Die UI für die globale Benutzerliste wird erst nach dem separaten Deployment von `admin-console` funktionieren. Der Deployment-Schritt ist nicht Teil dieses GitHub-Commits. Es wurden keine Production-Daten oder -Schemas geändert.
