@@ -5,7 +5,7 @@ Standortbasiertes Bestands- und Chargenverwaltungssystem. LagerApp verwaltet Pro
 ## Projektstatus
 
 - Datenbank V0.1 ist auf Supabase Production vorhanden.
-- Figma-inspirierte SolidJS-2-Oberfläche mit Authentifizierung, Workspaces, Standorten, Beständen, Ablaufhinweisen und Bewegungen. Produkt-Auswahl und -Neuanlage finden ausschließlich direkt beim Einlagern statt.
+- Figma-orientierte SolidJS-2-Oberfläche mit Authentifizierung, standortbezogenem Bestand, Ablaufhinweisen und Bewegungen. Mitglieder arbeiten ausschließlich im freigegebenen Workspace; Workspace-Wechsel und Test-Workspace-Erstellung sind Owner/Admins vorbehalten. Produkt-Auswahl und -Neuanlage finden beim Produkt-Hinzufügen statt.
 - Kritische Bestandsänderungen laufen über die vorhandenen RPCs `add_stock`, `remove_stock` und `transfer_stock`.
 - Nächste Schritte: SSR-Cookie-Integration in Server-Funktionen, Typgenerierung, automatisierte UI-/E2E-Tests und CI.
 
@@ -35,7 +35,7 @@ Die `.env.example` enthält bereits die Project URL und den öffentlichen Publis
 - Identität: Standort, Produkt, Chargennummer und optionales Ablaufdatum.
 - Mengen bis drei Nachkommastellen; Einheit stammt vom Produkt.
 - Bestandsänderungen ausschließlich über abgesicherte, idempotente Datenbank-RPCs.
-- RLS und Workspace-Mitgliedschaft schützen sämtliche Mandantendaten.
+- RLS und Workspace-Mitgliedschaft schützen sämtliche Mandantendaten. Workspace-Erstellung ist auf Owner/Admin-Mitglieder beschränkt.
 - Stammdaten werden archiviert statt gelöscht; Bewegungen bleiben unveränderlich.
 
 ## Dokumentation
