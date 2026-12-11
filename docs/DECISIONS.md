@@ -16,14 +16,13 @@ Status: Accepted. Gleiche Produkt-/Chargen-/Ablaufdatum-Identität am Ziel: Meng
 Status: Accepted. Posten dürfen ohne Ablaufdatum existieren.
 
 ## ADR-006: Tech-Stack
-Status: Accepted, konkrete Paketversionen vor Scaffold verifizieren. SolidJS 2.x, Solid Start-Mode auf Vite, offizieller Solid Router 2.x, TypeScript, Supabase PostgreSQL/Auth, Zod, Vitest, Playwright. TanStack Query zunächst nicht aufnehmen.
+Status: Accepted. SolidJS 2.x als clientseitige SPA, Vite, TypeScript und Supabase JS SDK direkt im Browser. Kein SSR und kein eigener Anwendungsserver.
 
 ## ADR-007: Mandantenfähigkeit
 Status: Accepted. Workspacebezogene Daten und Mitgliedschaften. RLS auf exponierten Tabellen verpflichtend und getestet.
 
 ## ADR-008: Modularität und UX
 Status: Accepted. Wenige Klicks, Standortübersicht als Einstieg. Medizinische Produkte als wichtiger, aber nicht ausschließlicher Anwendungsfall. Optionale Erweiterungen modular; Chargenverwaltung ist Kernfunktion.
-
 
 ## ADR-009: Bestandszugang und Mengenänderungen über RPC
 Status: Accepted. Neue Bestände werden über eine idempotente `add_stock`-RPC angelegt; gleiche Identitäten am selben Standort werden atomar zusammengeführt. Zugänge, Umlagerungen und Entnahmen werden als unveränderliche Bewegungen (`receipt` / `transfer` / `removal`) protokolliert. Direkte Client-Updates an Bestandsmengen und direkte Schreibzugriffe auf die Bewegungshistorie sind gesperrt.
@@ -35,4 +34,7 @@ Status: Accepted. Alle Workspace-Mitglieder dürfen in V0.1 Standorte und Produk
 Status: Accepted. Entnahmen laufen über eine idempotente `remove_stock`-RPC und werden als unveränderliche `removal`-Bewegung protokolliert. Bei Teilentnahme wird die Menge reduziert; bei vollständiger Entnahme wird der Materialposten entfernt. Der Bewegungsdatensatz behält die Quellposten-ID und den vollständigen Snapshot, auch wenn der Materialposten gelöscht wird.
 
 ## ADR-012: Indizes für Stock-Fremdschlüssel
-Status: Accepted. Die vier zusammengesetzten B-Tree-Indizes auf `stock_items(workspace_id, product_id)`, `stock_movements(workspace_id, product_id)`, `stock_movements(workspace_id, from_location_id)` und `stock_movements(workspace_id, to_location_id)` unterstützen Fremdschlüssel-Prüfungen und workspacebezogene Abfragen. Sie wurden zunächst manuell im Supabase SQL Editor auf Production angelegt. Die Folge-Migration `20261211014000_add_stock_foreign_key_indexes.sql` verwendet `CREATE INDEX IF NOT EXISTS`, damit der Zustand reproduzierbar versioniert und mit der Remote-Migrationshistorie abgeglichen werden kann.
+Status: Accepted. Vier zusammengesetzte B-Tree-Indizes unterstützen Fremdschlüssel-Prüfungen und workspacebezogene Abfragen. Die Folge-Migration verwendet `CREATE INDEX IF NOT EXISTS`, damit der Zustand reproduzierbar versioniert und mit der Remote-Migrationshistorie abgeglichen werden kann.
+
+## ADR-013: Mobile-first PWA und direkte Supabase-Verbindung
+Status: Accepted. LagerApp wird als installierbare, mobile-first PWA ausgeliefert. Das Frontend wird statisch über HTTPS bereitgestellt; die App kommuniziert ausschließlich direkt vom Endgerät über `@supabase/supabase-js` mit Supabase. Keine eigenen API-Routen, SSR-Server-Funktionen oder sonstigen Backend-Dienste. Service Worker cachen nur statische App-Dateien, niemals Supabase-Antworten oder Auth-Sitzungen.
