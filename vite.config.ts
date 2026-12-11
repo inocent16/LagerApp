@@ -8,7 +8,7 @@ export default defineConfig({
     alias: { "~": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   plugins: [
-    solid({ start: true, extensions: [".jsx", ".tsx"], diagnostics: true, ssr: true }),
+    solid({ start: true, extensions: [".jsx", ".tsx"], diagnostics: false, ssr: true }),
     fileRoutes(),
   ],
   server: { port: 3000 },
