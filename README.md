@@ -49,6 +49,10 @@ Die `.env.example` enthält bereits die Project URL und den öffentlichen Publis
 
 ## Administration
 
-Der Administrationsbereich ist in die Reiter **Workspaces** und **Benutzer** getrennt. Administratoren sehen alle Workspaces sowie sämtliche registrierten Supabase-Auth-Konten – auch Konten ohne Workspace-Zuordnung. Im Benutzer-Reiter werden Registrierungsdatum, letzte Anmeldung, E-Mail-Bestätigung, Workspace-Zuordnungen und Kontostatus angezeigt. Konten können gesperrt und wieder freigeschaltet werden; die Kontolöschung ist bewusst keine Schnellaktion.
+Der Administrationsbereich ist in die Reiter **Workspaces** und **Benutzer** getrennt. Der globale Bereich ist ausschließlich für Plattform-Administratoren sichtbar. Der Zugriff wird über das serverseitig gesetzte Supabase-Auth-Attribut `app_metadata.lagerapp_admin = true` vergeben. Workspace-Rollen allein reichen für den globalen Zugriff ausdrücklich nicht aus. Das Attribut darf nur über vertrauenswürdige Admin-Wege (z. B. Supabase Dashboard → Authentication → Users → App Metadata) gesetzt werden, niemals über `user_metadata` oder einen Browser-Client.
 
-Die globale Kontenliste und privilegierte Auth-Aktionen laufen ausschließlich über die Edge Function `admin-console`. Vor dem Aufruf prüft sie die angemeldete Sitzung und eine bestehende Owner-/Admin-Mitgliedschaft. Der Secret-/Service-Role-Key wird nur serverseitig verwendet. Die Funktion liegt unter `supabase/functions/admin-console/index.ts` und muss separat in das Supabase-Projekt deployt werden. Sie ist durch die Repository-Änderung noch nicht in Production aktiv.
+**Workspaces:** alle Workspaces sehen, Namen ändern, neue Workspaces anlegen und Benutzer sowie Rollen je Workspace verwalten.
+
+**Benutzer:** alle registrierten Supabase-Auth-Konten sehen – auch Konten ohne Workspace-Zuordnung. Angezeigt werden E-Mail-Adresse, Registrierungsdatum, letzte Anmeldung, E-Mail-Bestätigung, Workspace-Zuordnungen und Kontostatus. Konten können gesperrt und wieder freigeschaltet werden; eine unwiderrufliche Kontolöschung wird bewusst nicht angeboten.
+
+Die globale Kontenliste und privilegierte Aktionen laufen ausschließlich über die Edge Function `admin-console`. Sie prüft Sitzung und das serverseitig gesetzte Plattform-Admin-Merkmal. Der Secret-/Service-Role-Key wird nur serverseitig verwendet. Die Funktion liegt unter `supabase/functions/admin-console/index.ts` und muss separat in das Supabase-Projekt deployed werden. Sie ist durch die Repository-Änderung noch nicht in Production aktiv.
