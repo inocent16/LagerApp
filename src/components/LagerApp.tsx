@@ -53,6 +53,8 @@ export default function LagerApp() {
   const [refillRequests, setRefillRequests] = createSignal<Record<string, { key: string; quantity: number; target: string }>>({});
   const [profileOpen, setProfileOpen] = createSignal(false);
   const [workspaceName, setWorkspaceName] = createSignal("");
+  const [memberUserId, setMemberUserId] = createSignal("");
+  const [memberRole, setMemberRole] = createSignal<"admin" | "member">("member");
   const [modal, setModal] = createSignal<Modal>("");
   const [activeItem, setActiveItem] = createSignal<StockItem | null>(null);
   const [loading, setLoading] = createSignal(true);
@@ -221,6 +223,36 @@ export default function LagerApp() {
       flash("Workspace wurde angelegt.");
     } catch (cause) { setError(errorText(cause)); }
     finally { setSaving(false); }
+  }
+
+  async function saveWorkspaceSettings(event: SubmitEvent) {
+    event.preventDefault();
+    if (!supabase || !isWorkspaceAdmin()) { setError("Keine Berechtigung."); return; }
+    const name = workspaceName().trim();
+    if (!name || name.length > 120) { setError("Bitte einen Workspace-Namen mit maximal 120 Zeichen eingeben."); return; }
+    setSaving(true); setError("");
+    try {
+      const { error: updateError } = await supabase.from("workspaces").update({ name }).eq("id", workspaceId());
+      if (updateError) throw updateError;
+      setMemberships((rows) => rows.map((row) => row.workspace_id === workspaceId() ? { ...row, workspaces: { name } } : row));
+      flash("Workspace wurde aktualisiert.");
+    } catch (cause) { setError(errorText(cause)); } finally { setSaving(false); }
+  }
+
+  async function addWorkspaceMember(event: SubmitEvent) {
+    event.preventDefault();
+    if (!supabase || !isWorkspaceAdmin()) { setError("Keine Berechtigung."); return; }
+    const id = memberUserId().trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      setError("Bitte eine gültige Benutzer-UUID eingeben."); return;
+    }
+    setSaving(true); setError("");
+    try {
+      const { error: insertError } = await supabase.from("workspace_members").insert({ workspace_id: workspaceId(), user_id: id, role: memberRole() });
+      if (insertError) throw insertError;
+      setMemberUserId("");
+      flash("Workspace-Zugriff wurde vergeben.");
+    } catch (cause) { setError(errorText(cause)); } finally { setSaving(false); }
   }
 
   async function saveLocation(event: SubmitEvent) {
@@ -521,7 +553,8 @@ export default function LagerApp() {
   }
 
   const pageTitle = () => page() === "overview" ? "Übersicht" :
-    page() === "stock" ? "Bestand" : page() === "locations" ? "Standorte" : "Bewegungen";
+    page() === "stock" ? "Bestand" : page() === "locations" ? "Standorte" :
+    page() === "movements" ? "Bewegungen" : "Administration";
 
   return (
     <Show when={hasSupabaseConfig} fallback={
@@ -576,6 +609,14 @@ export default function LagerApp() {
                   </button>
                 }</For>
               </nav>
+              <Show when={canManageWorkspaces()}>
+                <p class="nav-caption administration-caption">ADMINISTRATION</p>
+                <nav class="side-nav" aria-label="Administration">
+                  <button class={{ "nav-item": true, active: page() === "administration" }} onClick={() => { setPage("administration"); setWorkspaceName(workspaceLabel()); setError(""); }}>
+                    <span class="nav-icon">⚙</span><span>Verwaltung</span>
+                  </button>
+                </nav>
+              </Show>
               <div class="sidebar-bottom"></div>
             </aside>
 
@@ -593,6 +634,31 @@ export default function LagerApp() {
               <Show when={message()}><div class="toast" role="status">✓ {message()}</div></Show>
               <Show when={error()}><div class="alert" role="alert"><span>{error()}</span><button onClick={() => setError("")} aria-label="Meldung schließen">×</button></div></Show>
               <Show when={loading()}><div class="loading-line">Daten werden geladen …</div></Show>
+
+              <Show when={page() === "administration" && canManageWorkspaces()}>
+                <section class="section-block">
+                  <div class="section-heading"><div><p class="eyebrow">ADMINISTRATION</p><h2>Workspace verwalten</h2><p class="muted">Einstellungen für „{workspaceLabel()}“.</p></div></div>
+                  <div class="admin-panel"><form class="form-stack admin-workspace-form" onSubmit={saveWorkspaceSettings}>
+                    <label>Workspace-Name<input value={workspaceName()} onInput={(event) => setWorkspaceName(event.currentTarget.value)} maxlength="120" required /></label>
+                    <button class="button button-primary" type="submit" disabled={saving()}>Änderungen speichern</button>
+                  </form></div>
+                </section>
+                <section class="section-block">
+                  <div class="section-heading"><div><p class="eyebrow">ZUGRIFFE</p><h2>Benutzer zuordnen</h2><p class="muted">Benutzer-ID (UUID) aus Supabase → Authentication → Users verwenden.</p></div></div>
+                  <div class="admin-panel">
+                    <form class="admin-add-member" onSubmit={addWorkspaceMember}>
+                      <label>Benutzer-ID<input value={memberUserId()} onInput={(event) => setMemberUserId(event.currentTarget.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required /></label>
+                      <label>Rolle<select value={memberRole()} onChange={(event) => setMemberRole(event.currentTarget.value as "admin" | "member")}><option value="member">Mitglied</option><option value="admin">Administrator</option></select></label>
+                      <button class="button button-primary" type="submit" disabled={saving()}>Zugriff vergeben</button>
+                    </form>
+                    <p class="form-hint">E-Mail-Einladungen und eine globale Benutzerliste sind noch nicht angebunden. Vorhandene Supabase-Benutzer werden anhand ihrer UUID zugeordnet.</p>
+                  </div>
+                </section>
+                <section class="section-block">
+                  <div class="section-heading"><div><p class="eyebrow">WORKSPACES</p><h2>Deine Workspaces</h2><p class="muted">Nur Workspaces, in denen du Mitglied bist.</p></div><button class="button button-secondary" onClick={() => { setWorkspaceName(""); setError(""); setModal("workspace"); }}>＋ Test-Workspace</button></div>
+                  <div class="location-grid"><For each={memberships()}>{(item) => <article class="location-card"><span class="location-card-icon">▣</span><strong>{item.workspaces?.name ?? "Mein Lager"}</strong><span>{item.role === "owner" ? "Inhaber" : item.role === "admin" ? "Administrator" : "Mitglied"}</span><Show when={item.workspace_id === workspaceId()}><span class="status-pill status-good">Aktiv</span></Show><Show when={item.workspace_id !== workspaceId()}><button class="button button-secondary small" onClick={async () => { setWorkspaceId(item.workspace_id); setSelectedLocation(""); await loadData(item.workspace_id); setWorkspaceName(item.workspaces?.name ?? ""); }}>Workspace öffnen →</button></Show></article>}</For></div>
+                </section>
+              </Show>
 
               <Show when={page() === "overview"}>
                 <section class="welcome-banner">
