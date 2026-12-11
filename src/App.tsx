@@ -1,11 +1,11 @@
 import { createSignal, onSettled, Show } from "solid-js";
 import type { Session } from "@supabase/supabase-js";
 import { AuthScreen, type AuthMode } from "./features/auth/AuthScreen";
+import { WorkspaceScreen } from "./features/workspaces/WorkspaceScreen";
 import {
-  WorkspaceScreen,
+  listWorkspaceMemberships,
   type WorkspaceSummary,
-} from "./features/workspaces/WorkspaceScreen";
-import { listWorkspaceMemberships } from "./features/workspaces/service";
+} from "./features/workspaces/service";
 import { isSupabaseConfigured, supabase, supabaseConfigError } from "./lib/supabase/client";
 
 export default function App() {
