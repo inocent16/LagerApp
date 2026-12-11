@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import type { WorkspaceSummary } from "./service";
+import { LocationsPanel } from "../locations/LocationsPanel";
 
 interface WorkspaceScreenProps {
   userEmail: string;
@@ -123,11 +124,7 @@ export function WorkspaceScreen(props: WorkspaceScreenProps) {
             </strong>
           </div>
 
-          <div class="module-preview">
-            <div><span>01</span><strong>Standorte</strong><small>Kommt als Nächstes</small></div>
-            <div><span>02</span><strong>Produkte</strong><small>Kommt als Nächstes</small></div>
-            <div><span>03</span><strong>Bestand & Chargen</strong><small>Kommt danach</small></div>
-          </div>
+          <LocationsPanel workspaceId={props.selectedWorkspace!.id} />
 
           <Show when={props.error}>
             <p class="feedback feedback-error" role="alert">{props.error}</p>
