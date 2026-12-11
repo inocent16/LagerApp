@@ -4,7 +4,7 @@ Standortbasiertes Bestands- und Chargenverwaltungssystem. LagerApp verwaltet Pro
 
 ## Projektstatus
 
-- Aktuell: Datenbankschema vorbereitet, Review und lokale Tests ausstehend
+- Aktuell: Datenbank-Grundlage V0.1 auf Supabase Production bereitgestellt; als Nächstes folgen App-Gerüst und Anwendungsfunktionen
 - Zielversion: V0.1 – Kernbestand mit Chargenverwaltung und atomaren Umlagerungen
 - Tech-Stack: SolidJS 2.x / Solid Start-Mode, TypeScript, Supabase PostgreSQL und Auth
 - Verbindliche Details: [DEVNOTES](docs/DEVNOTES.md)
@@ -28,4 +28,4 @@ Chargen sind Eigenschaften standortgebundener Materialposten und keine globalen,
 
 ## Status Infrastruktur
 
-Das GitHub-Repository und das Supabase-Projekt (Frankfurt, PostgreSQL 17) sind eingerichtet. Die erste Migration liegt auf dem Feature-Branch `feat/initial-database-migration`; sie wurde noch nicht auf Supabase angewendet. Vor dem Deployment sind lokale Migrationstests und ein SQL-/Security-Review erforderlich.
+Das GitHub-Repository und das Supabase-Projekt (Frankfurt, PostgreSQL 17) sind eingerichtet. Die Initialmigration `20261209072000_initial_schema.sql` ist auf Production angewendet. Die sechs Anwendungstabellen sind vorhanden und RLS ist auf allen sechs aktiviert. Lokal wurden 64/64 Datenbanktests bestanden; `supabase db lint --level error` meldete keine Schemafehler. Vier Foreign-Key-Indizes wurden zunächst direkt im Supabase SQL Editor auf Production angelegt und sind dort vorhanden. Die idempotente Folge-Migration `20261211014000_add_stock_foreign_key_indexes.sql` versioniert diese Indexe jetzt im Repository; sie muss noch lokal getestet und auf Production angewendet werden, damit die Remote-Migrationshistorie synchron ist.
