@@ -5,8 +5,8 @@ const uuidA = "2c4e6f80-1234-4abc-8def-0123456789ab";
 const uuidB = "3d5f7a91-2345-4bcd-9ef0-123456789abc";
 
 describe("LagerApp validation", () => {
-  it("accepts a flat location with an optional code", () => {
-    expect(locationSchema.safeParse({ name: "Halle A", code: "HA-01" }).success).toBe(true);
+  it("accepts a flat location without a location code", () => {
+    expect(locationSchema.safeParse({ name: "Halle A" }).success).toBe(true);
     expect(locationSchema.safeParse({ name: "  " }).success).toBe(false);
   });
 
