@@ -320,7 +320,7 @@ export default function LagerApp() {
     item: StockItem,
     quantity: number,
     note: string | null = null,
-    idempotencyKey = crypto.randomUUID(),
+    idempotencyKey: string = crypto.randomUUID(),
   ) {
     if (!supabase) return;
     const { error: rpcError } = await supabase.rpc("remove_stock", {
