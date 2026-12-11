@@ -44,6 +44,7 @@ export default function LagerApp() {
   const [selectedRows, setSelectedRows] = createSignal<string[]>([]);
   const [selectedProductId, setSelectedProductId] = createSignal("");
   const [newProductMode, setNewProductMode] = createSignal(false);
+  const [newProductRequestId, setNewProductRequestId] = createSignal("");
   const [stockRequestKey, setStockRequestKey] = createSignal("");
   const [operationRequestKey, setOperationRequestKey] = createSignal("");
   const [modal, setModal] = createSignal<Modal>("");
@@ -263,18 +264,39 @@ export default function LagerApp() {
     let createdProduct = false;
     try {
       if (parsedProduct) {
+        // Keep the new product's UUID across retries. If the first response
+        // was lost after the INSERT committed, look up that same row instead
+        // of creating a duplicate product on the next submit.
+        const productRequestId = newProductRequestId() || crypto.randomUUID();
+        setNewProductRequestId(productRequestId);
         const { data, error: insertError } = await supabase.from("products").insert({
+          id: productRequestId,
           workspace_id: workspaceId(),
           ...parsedProduct,
           manufacturer: parsedProduct.manufacturer || null,
           description: parsedProduct.description || null,
         }).select("*").single();
-        if (insertError) throw insertError;
-        const newProduct = data as Product;
+
+        let newProduct = data as Product | null;
+        if (insertError) {
+          const { data: existingProduct, error: lookupError } = await supabase
+            .from("products")
+            .select("*")
+            .eq("id", productRequestId)
+            .eq("workspace_id", workspaceId())
+            .maybeSingle();
+          if (lookupError || !existingProduct) throw insertError;
+          newProduct = existingProduct as Product;
+        }
+        if (!newProduct) throw new Error("Das Produkt konnte nicht geladen werden.");
         productId = newProduct.id;
-        setProducts((current) => [...current, newProduct].sort((a, b) => a.name.localeCompare(b.name, "de")));
+        setProducts((current) => {
+          const withoutDuplicate = current.filter((item) => item.id !== newProduct!.id);
+          return [...withoutDuplicate, newProduct!].sort((a, b) => a.name.localeCompare(b.name, "de"));
+        });
         setSelectedProductId(productId);
         setNewProductMode(false);
+        setNewProductRequestId("");
         createdProduct = true;
       }
 
@@ -304,6 +326,7 @@ export default function LagerApp() {
     const firstProduct = activeProducts()[0]?.id ?? "";
     setSelectedProductId(firstProduct);
     setNewProductMode(!firstProduct);
+    setNewProductRequestId(firstProduct ? "" : crypto.randomUUID());
     setStockRequestKey(crypto.randomUUID());
     setError("");
     setModal("stock");
@@ -572,7 +595,7 @@ export default function LagerApp() {
                   <Show when={activeLocations().length > 0} fallback={<div class="inline-empty"><p>Zum Einlagern benötigst du mindestens einen aktiven Standort.</p><div class="inline-actions"><button class="button button-secondary" onClick={() => setModal("location")}>Standort anlegen</button></div></div>}>
                     <form class="form-stack" onSubmit={saveStock}>
                       <label>Standort<select name="location_id" required value={selectedLocation() || activeLocations()[0]?.id}><For each={activeLocations()}>{(item) => <option value={item.id}>{item.name}</option>}</For></select></label>
-                      <label>Produkt<select name="product_id" required value={newProductMode() ? "__new__" : (selectedProductId() || activeProducts()[0]?.id || "__new__")} onChange={(event) => { const value = event.currentTarget.value; setSelectedProductId(value === "__new__" ? "" : value); setNewProductMode(value === "__new__"); }}>
+                      <label>Produkt<select name="product_id" required value={newProductMode() ? "__new__" : (selectedProductId() || activeProducts()[0]?.id || "__new__")} onChange={(event) => { const value = event.currentTarget.value; const creating = value === "__new__"; setSelectedProductId(creating ? "" : value); setNewProductMode(creating); setNewProductRequestId(creating ? crypto.randomUUID() : ""); }}>
                         <For each={activeProducts()}>{(item) => <option value={item.id}>{item.name} · {item.unit}</option>}</For>
                         <option value="__new__">＋ Neues Produkt anlegen</option>
                       </select></label>
