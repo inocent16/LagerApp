@@ -14,25 +14,88 @@ Mobile-first Bestands- und Chargenverwaltung als installierbare Progressive Web 
 
 **Es gibt keine eigenen API-Routen, Server-Funktionen oder Service-Role-Schlüssel in der App.** Das statische Frontend wird lediglich über HTTPS ausgeliefert; alle Anwendungsdaten gehen direkt an Supabase.
 
-## Lokal starten
+## Voraussetzungen
 
-Voraussetzung: Node.js 24 oder neuer.
+- Node.js 24 oder neuer (`.nvmrc` ist auf 24 gesetzt).
+- npm (wird mit Node.js installiert).
+- Zugriff auf das Supabase-Projekt **LagerApp**.
+
+Version prüfen:
 
 ```bash
-npm install
-cp .env.example .env
-# VITE_SUPABASE_URL und VITE_SUPABASE_PUBLISHABLE_KEY eintragen
-npm run dev
+node --version
+npm --version
 ```
 
-Build und Prüfung: `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`.
+## Lokal starten
+
+1. Repository klonen und in den Projektordner wechseln:
+
+   ```bash
+   git clone --branch feat/frontend-scaffold https://github.com/inocent16/LagerApp.git
+   cd LagerApp
+   ```
+
+2. Abhängigkeiten installieren:
+
+   ```bash
+   npm install
+   ```
+
+   Beim ersten Installieren erzeugt npm die Datei `package-lock.json`. Diese Datei anschließend mit committen, damit Installationen reproduzierbar bleiben.
+
+3. Umgebungsdatei anlegen:
+
+   macOS / Linux / Git Bash:
+   ```bash
+   cp .env.example .env
+   ```
+
+   Windows PowerShell:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+4. In der Datei `.env` die beiden Werte aus dem Supabase-Dashboard **LagerApp** eintragen:
+   - `VITE_SUPABASE_URL`: Projekt-URL.
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`: Publishable Key (kein Secret-/Service-Role-Key).
+
+5. Entwicklungsserver starten:
+
+   ```bash
+   npm run dev
+   ```
+
+6. Im Browser öffnen: **http://localhost:3000**
+
+Die App zeigt bei fehlender oder fehlerhafter Supabase-Konfiguration eine konkrete Meldung. Nach Änderungen an `.env` den Vite-Server neu starten. Port 3000 ist absichtlich fest; ist er belegt, den belegenden Prozess beenden, statt unbemerkt auf einen anderen Port auszuweichen.
+
+## Prüfungen
+
+Alle lokalen Prüfungen in einem Schritt:
+
+```bash
+npm run check
+```
+
+Einzeln:
+
+```bash
+npm run typecheck
+npm test
+npm run lint
+npm run build
+```
+
+`npm test` ist derzeit so konfiguriert, dass das Fehlen noch nicht geschriebener Frontend-Tests den Start nicht blockiert. Das ist kein Nachweis fachlicher Testabdeckung.
 
 ## Supabase Auth einrichten
 
-Im Supabase Dashboard unter **Authentication → URL Configuration**:
-1. Die lokale Entwicklungsadresse (z. B. `http://localhost:3000`) zur Redirect-Allowlist hinzufügen.
-2. Die spätere HTTPS-Adresse der veröffentlichten PWA ebenfalls hinzufügen.
-3. Die Site URL auf die primäre PWA-Adresse setzen.
+Im Supabase-Dashboard unter **Authentication → URL Configuration**:
+1. `http://localhost:3000` zur Redirect-Allowlist hinzufügen.
+2. Falls du über die IP arbeitest, zusätzlich `http://127.0.0.1:3000` hinzufügen.
+3. Die spätere HTTPS-Adresse der veröffentlichten PWA ebenfalls hinzufügen.
+4. Die Site URL auf die primäre PWA-Adresse setzen.
 
 E-Mail/Passwort ist der erste aktivierte Anmeldeweg. Bei aktivierter E-Mail-Bestätigung zeigt die App nach der Registrierung eine Bestätigungsmeldung. Der Bestätigungslink leitet zur aktuellen App-Origin zurück.
 

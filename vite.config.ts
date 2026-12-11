@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import solid from "@solidjs/vite-plugin";
 import { VitePWA } from "vite-plugin-pwa";
 
@@ -35,7 +35,7 @@ export default defineConfig({
       }
     })
   ],
-  server: { port: 3000 },
+  server: { host: "0.0.0.0", port: 3000, strictPort: true },
   test: { include: ["src/**/*.test.ts", "src/**/*.test.tsx"] },
   build: { target: "esnext", assetsInlineLimit: 0 }
 });

@@ -6,7 +6,7 @@ import {
   type WorkspaceSummary,
 } from "./features/workspaces/WorkspaceScreen";
 import { listWorkspaceMemberships } from "./features/workspaces/service";
-import { isSupabaseConfigured, supabase } from "./lib/supabase/client";
+import { isSupabaseConfigured, supabase, supabaseConfigError } from "./lib/supabase/client";
 
 export default function App() {
   const client = supabase;
@@ -221,10 +221,19 @@ export default function App() {
           <section class="auth-panel">
             <p class="eyebrow">FAST STARTKLAR</p>
             <h1>Supabase verbinden.</h1>
+            <p class="feedback feedback-error" role="alert">
+              {supabaseConfigError ?? "Die Supabase-Konfiguration ist unvollständig."}
+            </p>
             <p class="intro">
-              Trage die Projekt-URL und den Publishable Key in deiner lokalen
-              <code>.env</code>-Datei ein. Verwende niemals einen Secret- oder
-              Service-Role-Key im Frontend.
+              Lege im Projektordner eine <code>.env</code>-Datei an. Du kannst
+              dafür <code>.env.example</code> kopieren und die beiden Werte
+              aus deinem Supabase-Projekt eintragen.
+            </p>
+            <pre class="config-example"><code>{`VITE_SUPABASE_URL=https://DEIN-PROJEKT.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_DEIN_KEY`}</code></pre>
+            <p class="section-description">
+              Danach den Entwicklungsserver neu starten. Verwende niemals einen
+              Secret- oder Service-Role-Key im Frontend.
             </p>
           </section>
         </main>
