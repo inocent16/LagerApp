@@ -644,7 +644,7 @@ export default function LagerApp() {
                   </button>
                 }</For>
               </nav>
-              <Show when={canManageWorkspaces()}>
+              <Show when={isWorkspaceAdmin()}>
                 <p class="nav-caption administration-caption">ADMINISTRATION</p>
                 <nav class="side-nav" aria-label="Administration">
                   <button class={{ "nav-item": true, active: page() === "administration" }} onClick={() => { setPage("administration"); setWorkspaceName(workspaceLabel()); setError(""); }}>
@@ -670,7 +670,7 @@ export default function LagerApp() {
               <Show when={error()}><div class="alert" role="alert"><span>{error()}</span><button onClick={() => setError("")} aria-label="Meldung schließen">×</button></div></Show>
               <Show when={loading()}><div class="loading-line">Daten werden geladen …</div></Show>
 
-              <Show when={page() === "administration" && canManageWorkspaces()}>
+              <Show when={page() === "administration" && isWorkspaceAdmin()}>
                 <section class="section-block">
                   <div class="section-heading"><div><p class="eyebrow">ADMINISTRATION</p><h2>Workspace verwalten</h2><p class="muted">Einstellungen für „{workspaceLabel()}“.</p></div></div>
                   <div class="admin-panel"><form class="form-stack admin-workspace-form" onSubmit={saveWorkspaceSettings}>
