@@ -2,7 +2,9 @@
   "name": "lagerapp",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -25,6 +27,7 @@
     "@types/node": "25.9.5",
     "typescript": "7.0.2",
     "vite": "8.1.5",
-    "vitest": "5.0.0"
+    "vitest": "5.0.0",
+    "supabase": "3.5.0"
   }
 }
