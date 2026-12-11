@@ -33,3 +33,6 @@ Status: Accepted. Alle Workspace-Mitglieder dürfen in V0.1 Standorte und Produk
 
 ## ADR-011: Bestandsentnahme über remove_stock
 Status: Accepted. Entnahmen laufen über eine idempotente `remove_stock`-RPC und werden als unveränderliche `removal`-Bewegung protokolliert. Bei Teilentnahme wird die Menge reduziert; bei vollständiger Entnahme wird der Materialposten entfernt. Der Bewegungsdatensatz behält die Quellposten-ID und den vollständigen Snapshot, auch wenn der Materialposten gelöscht wird.
+
+## ADR-012: Indizes für Stock-Fremdschlüssel
+Status: Accepted. Die vier zusammengesetzten B-Tree-Indizes auf `stock_items(workspace_id, product_id)`, `stock_movements(workspace_id, product_id)`, `stock_movements(workspace_id, from_location_id)` und `stock_movements(workspace_id, to_location_id)` unterstützen Fremdschlüssel-Prüfungen und workspacebezogene Abfragen. Sie wurden zunächst manuell im Supabase SQL Editor auf Production angelegt. Die Folge-Migration `20261211014000_add_stock_foreign_key_indexes.sql` verwendet `CREATE INDEX IF NOT EXISTS`, damit der Zustand reproduzierbar versioniert und mit der Remote-Migrationshistorie abgeglichen werden kann.
