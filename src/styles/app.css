@@ -1,1 +1,42 @@
-/* Feature-spezifische Styles werden bei Bedarf hier ergänzt. */
+.app-shell {
+  width: min(100%, 620px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(22px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  background: #f9fbf9;
+}
+.topbar, .brand { display: flex; align-items: center; }
+.topbar { justify-content: space-between; }
+.brand { gap: 10px; font-size: 17px; font-weight: 800; letter-spacing: -.04em; }
+.brand-mark {
+  width: 36px; height: 36px; display: grid; place-items: center;
+  border-radius: 12px; color: #fff; background: #174b3b; font-size: 21px; font-weight: 800;
+}
+.topbar-label { color: #84938c; font-size: 9px; font-weight: 800; letter-spacing: .14em; }
+.welcome { padding: clamp(56px, 13vh, 112px) 0 34px; }
+.eyebrow { color: #43836c; font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+h1 { margin: 15px 0; font-size: clamp(42px, 12vw, 64px); line-height: .99; letter-spacing: -.075em; }
+h1 span { color: #648c7c; }
+.intro { max-width: 390px; color: #64746c; font-size: 15px; line-height: 1.65; }
+.connection-card {
+  display: flex; align-items: flex-start; gap: 12px; margin-top: 32px; padding: 17px;
+  border: 1px solid #e4ebe6; border-radius: 17px; background: #fff;
+  box-shadow: 0 8px 26px #183e2b0a;
+}
+.connection-card strong { display: block; font-size: 13px; }
+.connection-card p { margin: 5px 0 0; color: #718078; font-size: 12px; line-height: 1.5; }
+.status-dot { flex: 0 0 9px; width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; background: #d39a43; }
+.status-dot.connected { background: #2e9b69; box-shadow: 0 0 0 4px #2e9b691c; }
+.quick-actions { display: grid; gap: 10px; margin-top: 16px; }
+.quick-action {
+  display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 2px 12px;
+  padding: 15px; border: 1px solid #e7ece8; border-radius: 15px; background: #fff;
+}
+.quick-action span { grid-row: span 2; color: #82a091; font-size: 11px; font-weight: 800; }
+.quick-action strong { font-size: 13px; }
+.quick-action small { color: #829088; font-size: 11px; }
+.app-footer { margin-top: auto; padding-top: 38px; color: #9aa69f; font-size: 10px; text-align: center; letter-spacing: .04em; }
+@media (min-width: 540px) { .app-shell { padding-right: 36px; padding-left: 36px; } .quick-actions { grid-template-columns: repeat(3, 1fr); } .quick-action { grid-template-columns: 1fr; } .quick-action span { grid-row: auto; } }
