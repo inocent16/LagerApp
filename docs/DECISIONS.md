@@ -38,3 +38,6 @@ Status: Accepted. Vier zusammengesetzte B-Tree-Indizes unterstützen Fremdschlü
 
 ## ADR-013: Mobile-first PWA und direkte Supabase-Verbindung
 Status: Accepted. LagerApp wird als installierbare, mobile-first PWA ausgeliefert. Das Frontend wird statisch über HTTPS bereitgestellt; die App kommuniziert ausschließlich direkt vom Endgerät über `@supabase/supabase-js` mit Supabase. Keine eigenen API-Routen, SSR-Server-Funktionen oder sonstigen Backend-Dienste. Service Worker cachen nur statische App-Dateien, niemals Supabase-Antworten oder Auth-Sitzungen.
+
+## ADR-014: Authentifizierung und Workspace-Bootstrap
+Status: Accepted. Registrierung und Anmeldung erfolgen direkt über Supabase Auth per E-Mail und Passwort. Workspace-Mitgliedschaften werden nach Anmeldung über RLS-geschützte Tabellen geladen. Ein neuer Workspace wird ausschließlich über `create_workspace(p_name)` erstellt; die Datenbank verwendet `auth.uid()` als Owner, niemals einen vom Client übermittelten Owner-Wert.
