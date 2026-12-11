@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import type { WorkspaceSummary } from "./service";
 import { LocationsPanel } from "../locations/LocationsPanel";
+import { ProductsPanel } from "../products/ProductsPanel";
 
 interface WorkspaceScreenProps {
   userEmail: string;
@@ -107,8 +108,7 @@ export function WorkspaceScreen(props: WorkspaceScreenProps) {
           <p class="eyebrow">WORKSPACE BEREIT</p>
           <h1>{props.selectedWorkspace?.name}</h1>
           <p class="intro">
-            Dein Arbeitsbereich ist eingerichtet. Als Nächstes verbinden wir hier
-            die Standort- und Produktverwaltung.
+            Hier verwaltest du die Standorte und Produkte deines Arbeitsbereichs.
           </p>
 
           <div class="workspace-meta">
@@ -125,6 +125,7 @@ export function WorkspaceScreen(props: WorkspaceScreenProps) {
           </div>
 
           <LocationsPanel workspaceId={props.selectedWorkspace!.id} />
+          <ProductsPanel workspaceId={props.selectedWorkspace!.id} />
 
           <Show when={props.error}>
             <p class="feedback feedback-error" role="alert">{props.error}</p>
