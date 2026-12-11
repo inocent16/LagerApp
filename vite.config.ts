@@ -7,6 +7,9 @@ export default defineConfig({
     solid({ diagnostics: true }),
     VitePWA({
       registerType: "autoUpdate",
+      // Keep registration in an external script so a strict CSP needs no
+      // unsafe-inline exception for scripts.
+      injectRegister: "script-defer",
       includeAssets: ["favicon.svg"],
       manifest: {
         id: "/",
@@ -26,6 +29,7 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // Precache static app assets only; never cache API responses or auth data.
         globPatterns: ["**/*.{js,css,html,svg,woff2}"],
         navigateFallback: "/index.html"
       }
