@@ -122,8 +122,13 @@ Sperrreihenfolge konsistent halten, Unique Constraint als Race-Condition-Schutz 
 
 Bevorzugt SECURITY INVOKER. Privilegierte Ausführung nur nach konkreter Begründung; dann Funktion in nicht exponiertem Schema, festes search_path, strikte auth.uid()- und Mitgliedschaftsprüfung, eingeschränkte EXECUTE-Grants und Security-Review. SECURITY DEFINER niemals pauschal zur Umgehung von RLS verwenden.
 
-## Implementierungsstand der ersten Migration
-Die vorbereitete Migration liegt unter `supabase/migrations/20261209072000_initial_schema.sql`. pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, Teil-/Vollentnahme mit Löschung des leeren Postens, atomare Umlagerungs-Rollbacks, Idempotenz und Workspace-Isolation). Beide sind noch nicht auf das Remote-Projekt angewendet bzw. dort ausgeführt.
+## Implementierungsstand Datenbank V0.1 (Stand 2026-12-11)
+- Die Initialmigration `supabase/migrations/20261209072000_initial_schema.sql` ist auf Supabase Production angewendet; `npx supabase migration list --remote` bestätigt Version `20261209072000`.
+- Die sechs Anwendungstabellen (`workspaces`, `workspace_members`, `locations`, `products`, `stock_items`, `stock_movements`) sind vorhanden. RLS ist auf allen sechs Tabellen aktiviert.
+- pgTAP-Prüfungen liegen unter `supabase/tests/database/initial_schema.test.sql` (Schema/Rechte) und `supabase/tests/database/stock_operations.test.sql` (Zugänge, Zusammenführung, Teil-/Vollentnahme mit Löschung des leeren Postens, atomare Umlagerungs-Rollbacks, Idempotenz und Workspace-Isolation). Lokal bestanden 64/64 Tests; `supabase db lint --level error` meldete keine Schemafehler.
+- Vier zusätzliche Foreign-Key-Indizes wurden zunächst manuell über den Supabase SQL Editor direkt auf Production angelegt: `stock_items(workspace_id, product_id)`, `stock_movements(workspace_id, product_id)`, `stock_movements(workspace_id, from_location_id)` und `stock_movements(workspace_id, to_location_id)`.
+- Die Anweisungen sind inzwischen als idempotente Folge-Migration `supabase/migrations/20261211014000_add_stock_foreign_key_indexes.sql` versioniert (`CREATE INDEX IF NOT EXISTS`). **Die SQL-Anweisungen wurden bereits manuell auf Production ausgeführt; die Folge-Migration ist dort noch nicht in der Migrationshistorie registriert.** Nach lokalem Test kann `npx supabase db push --dry-run --remote` geprüft und anschließend `npx supabase db push --remote` ausgeführt werden. `IF NOT EXISTS` verhindert dabei eine doppelte Indexanlage.
+- `.env`-Dateien und Secrets bleiben ausgeschlossen.
 
 ## Mandantentrennung / RLS
 - RLS auf allen exponierten Tabellen.
