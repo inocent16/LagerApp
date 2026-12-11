@@ -30,6 +30,12 @@ Build und Prüfung: `npm run typecheck`, `npm test`, `npm run lint`, `npm run bu
 
 Die Produktionsversion muss über HTTPS ausgeliefert werden. Service Worker cachen nur die App-Dateien; Supabase-API-Antworten und Auth-Daten werden nicht in den Cache aufgenommen. Auf Mobilgeräten im Browser „Zum Home-Bildschirm“ / „Installieren“ verwenden.
 
+## Sicherheit beim Hosting
+
+Die Datei `public/_headers` enthält CSP, HSTS, Frame-Schutz, Referrer- und Permissions-Policy sowie `nosniff`. Sie wird von Netlify und Cloudflare Pages beim Deployment berücksichtigt. Bei anderen Hostern dieselben Header über deren Hosting-Konfiguration setzen und prüfen, dass sie tatsächlich als HTTP-Antwortheader ausgeliefert werden. Die CSP ist auf das aktuelle Supabase-Projekt begrenzt; bei Projektwechsel muss die Supabase-Origin dort angepasst werden.
+
+Die Auth-Sitzung liegt im Browser-Speicher. Deshalb bleiben XSS-Vermeidung, sichere Abhängigkeiten und Eingabevalidierung besonders wichtig. Nutzereingaben künftig nur als Text rendern, niemals unkontrolliert als HTML.
+
 ## Fachliche Grundlage
 
 **Standort → Materialposten.** Chargen sind Eigenschaften standortgebundener Materialposten, keine globalen bestandsführenden Datensätze.
