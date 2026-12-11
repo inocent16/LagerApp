@@ -1,5 +1,5 @@
 export type WorkspaceRole = "owner" | "admin" | "member";
-export type Page = "overview" | "stock" | "locations" | "movements";
+export type Page = "overview" | "stock" | "locations" | "movements" | "administration";
 export type MovementType = "receipt" | "transfer" | "removal";
 
 export interface WorkspaceMembership {
