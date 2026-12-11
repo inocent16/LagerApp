@@ -684,7 +684,7 @@ export default function LagerApp() {
           <div class="app-shell">
             <aside class="sidebar">
               <a class="brand" href="/" aria-label="LagerApp Startseite"><span class="brand-mark">L</span><span>LagerApp</span></a>
-              <Show when={canManageWorkspaces() && memberships().length > 1} fallback={<div class="workspace-switch workspace-fixed"><span class="workspace-dot"></span><span>{workspaceLabel()}</span></div>}><div class="workspace-switch"><span class="workspace-dot"></span><select aria-label="Workspace wechseln" value={workspaceId()} onChange={async (event) => { const id = event.currentTarget.value; const membership = memberships().find((item) => item.workspace_id === id); setWorkspaceId(id); setWorkspaceName(membership?.workspaces?.name ?? ""); if (page() === "administration" && membership?.role !== "owner" && membership?.role !== "admin") setPage("overview"); setSelectedLocation(""); setSelectedRows([]); await loadData(id); }}><For each={memberships()}>{(item) => <option value={item.workspace_id}>{item.workspaces?.name ?? "Mein Lager"}</option>}</For></select><span class="chevron">⌄</span></div></Show>
+              <Show when={canManageWorkspaces() && memberships().length > 1} fallback={<div class="workspace-switch workspace-fixed"><span class="workspace-dot"></span><span>{workspaceLabel()}</span></div>}><div class="workspace-switch"><span class="workspace-dot"></span><select aria-label="Workspace wechseln" value={workspaceId()} onChange={async (event) => { const id = event.currentTarget.value; const membership = memberships().find((item) => item.workspace_id === id); setWorkspaceId(id); if (page() !== "administration") setWorkspaceName(membership?.workspaces?.name ?? ""); setSelectedLocation(""); setSelectedRows([]); await loadData(id); }}><For each={memberships()}>{(item) => <option value={item.workspace_id}>{item.workspaces?.name ?? "Mein Lager"}</option>}</For></select><span class="chevron">⌄</span></div></Show>
               <Show when={canManageWorkspaces()}><button class="workspace-create" onClick={() => { setWorkspaceName(""); setError(""); setModal("workspace"); }}>＋ Test-Workspace anlegen</button></Show>
               <p class="nav-caption">MENÜ</p>
               <nav class="side-nav" aria-label="Hauptnavigation">
@@ -725,8 +725,8 @@ export default function LagerApp() {
 
               <Show when={page() === "administration" && canManageWorkspaces()}>
                 <div class="admin-tabs" role="tablist" aria-label="Administration">
-                  <button class={{ "admin-tab": true, active: adminTab() === "workspaces" }} role="tab" aria-selected={adminTab() === "workspaces"} onClick={() => setAdminTab("workspaces")}>Workspaces</button>
-                  <button class={{ "admin-tab": true, active: adminTab() === "users" }} role="tab" aria-selected={adminTab() === "users"} onClick={() => setAdminTab("users")}>Benutzer <span>{adminUsers().length}</span></button>
+                  <button class={{ "admin-tab": true, active: adminTab() === "workspaces" }} role="tab" aria-selected={adminTab() === "workspaces" ? "true" : "false"} onClick={() => setAdminTab("workspaces")}>Workspaces</button>
+                  <button class={{ "admin-tab": true, active: adminTab() === "users" }} role="tab" aria-selected={adminTab() === "users" ? "true" : "false"} onClick={() => setAdminTab("users")}>Benutzer <span>{adminUsers().length}</span></button>
                 </div>
                 <Show when={adminLoading()}><div class="loading-line">Administrationsdaten werden geladen …</div></Show>
                 <Show when={adminTab() === "workspaces"}>
