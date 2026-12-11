@@ -104,6 +104,7 @@ export default function LagerApp() {
     return adminUsers().filter((item) => !query || (item.email ?? "").toLocaleLowerCase("de").includes(query) || item.id.toLowerCase().includes(query));
   };
   const userIsBanned = (item: AdminUser) => !!item.banned_until && new Date(item.banned_until).getTime() > Date.now();
+  const userIsWorkspaceOwner = (userId: string) => workspaceUsers().some((member) => member.user_id === userId && member.role === "owner");
   const userWorkspaceNames = (userId: string) => workspaceUsers().filter((item) => item.user_id === userId)
     .map((item) => adminWorkspaces().find((workspace) => workspace.id === item.workspace_id)?.name ?? "Workspace").join(", ");
 
@@ -803,7 +804,7 @@ export default function LagerApp() {
                         <td><span class={account.email_confirmed_at ? "status-pill status-good" : "status-pill status-warning"}>{account.email_confirmed_at ? "Bestätigt" : "Offen"}</span></td>
                         <td class="admin-workspace-names">{userWorkspaceNames(account.id) || "Nicht zugeordnet"}</td>
                         <td><span class={userIsBanned(account) ? "status-pill status-danger" : "status-pill status-good"}>{userIsBanned(account) ? "Gesperrt" : "Aktiv"}</span></td>
-                        <td><button class={userIsBanned(account) ? "button button-secondary small" : "button button-danger small"} disabled={saving() || account.id === user()?.id} onClick={() => void toggleUserBan(account)}>{userIsBanned(account) ? "Entsperren" : "Sperren"}</button></td>
+                        <td><button class={userIsBanned(account) ? "button button-secondary small" : "button button-danger small"} disabled={saving() || account.id === user()?.id || userIsWorkspaceOwner(account.id)} onClick={() => void toggleUserBan(account)}>{userIsWorkspaceOwner(account.id) ? "Inhaber geschützt" : userIsBanned(account) ? "Entsperren" : "Sperren"}</button></td>
                       </tr>}</For>
                     </tbody></table>
                     <Show when={!filteredAdminUsers().length}><div class="table-empty">{adminUsers().length ? "Keine passenden Benutzer gefunden." : "Noch keine Benutzerkonten vorhanden."}</div></Show></div>
