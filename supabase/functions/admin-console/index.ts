@@ -77,6 +77,30 @@ Deno.serve(async (request: Request) => {
     }
 
     switch (body.action) {
+      case "create_workspace": {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (name.length < 1 || name.length > 120) {
+          return json({ error: "Bitte einen Workspace-Namen mit maximal 120 Zeichen eingeben." }, 400);
+        }
+
+        const { data: workspace, error: workspaceError } = await admin.from("workspaces")
+          .insert({ name })
+          .select("id, name, created_at")
+          .single();
+        if (workspaceError) throw workspaceError;
+
+        const { error: membershipInsertError } = await admin.from("workspace_members")
+          .insert({ workspace_id: workspace.id, user_id: caller.id, role: "owner" });
+        if (membershipInsertError) {
+          // Compensate for a failed membership insert so an orphan workspace is not left behind.
+          const { error: cleanupError } = await admin.from("workspaces").delete().eq("id", workspace.id);
+          if (cleanupError) console.error("Could not clean up unowned workspace:", cleanupError.message);
+          throw membershipInsertError;
+        }
+
+        return json({ workspace });
+      }
+
       case "list": {
         const users: Array<Record<string, unknown>> = [];
         const perPage = 1000;
