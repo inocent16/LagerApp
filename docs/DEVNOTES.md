@@ -88,3 +88,6 @@ Jede Bestandsbewegung (Zugang, Umlagerung oder Entnahme) protokolliert Produkt, 
 - Vor Remote-Befehlen stets das Ziel prüfen. Niemals `db reset --remote` auf Production verwenden; `.env`-Dateien und Secrets nicht committen.
 
 Die Datenbank-Grundlage ist produktiv bereitgestellt; die Frontend-/App-Funktionen sind damit noch nicht implementiert.
+
+## UX-Designreferenz
+Der aus Figma Make exportierte UI-/UX-Prototyp ist als Referenz dokumentiert: [UX-Designvorschlag](UX-DESIGN-PROTOTYPE.md). Er beschreibt Navigation, Ansichten, Bestandsaktionen und visuelle Sprache. Der Prototyp ist keine technische Vorgabe; die fachlichen Regeln, RLS-/RPC-Verträge und der für diesen Branch festgelegte Stack bleiben maßgeblich.
