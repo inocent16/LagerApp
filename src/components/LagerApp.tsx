@@ -32,7 +32,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : "
 export default function LagerApp() {
   const [user, setUser] = createSignal<User | null>(null);
   const [memberships, setMemberships] = createSignal<WorkspaceMembership[]>([]);
-  const [workspaceUsers, setWorkspaceUsers] = createSignal<Array<{ user_id: string; role: "owner" | "admin" | "member" }>>([]);
+  const [workspaceUsers, setWorkspaceUsers] = createSignal<Array<{ user_id: string; workspace_id: string; role: "owner" | "admin" | "member" }>>([]);
   const [workspaceId, setWorkspaceId] = createSignal("");
   const [locations, setLocations] = createSignal<Location[]>([]);
   const [products, setProducts] = createSignal<Product[]>([]);
@@ -108,7 +108,7 @@ export default function LagerApp() {
       const { data: memberRows, error: memberError } = await supabase
         .from("workspace_members").select("user_id, workspace_id, role").in("workspace_id", adminWorkspaceIds);
       if (memberError) throw memberError;
-      setWorkspaceUsers((memberRows ?? []) as Array<{ user_id: string; role: "owner" | "admin" | "member" }>);
+      setWorkspaceUsers((memberRows ?? []) as Array<{ user_id: string; workspace_id: string; role: "owner" | "admin" | "member" }>);
     } else { setWorkspaceUsers([]); }
     if (rows.length) {
       const nextId = rows.some((row) => row.workspace_id === workspaceId()) ? workspaceId() : rows[0].workspace_id;
@@ -260,7 +260,7 @@ export default function LagerApp() {
       const { error: insertError } = await supabase.from("workspace_members").insert({ workspace_id: workspaceId(), user_id: id, role: memberRole() });
       if (insertError) throw insertError;
       setMemberUserId("");
-      setWorkspaceUsers((rows) => [...rows.filter((row) => row.user_id !== id), { user_id: id, role: memberRole() }]);
+      setWorkspaceUsers((rows) => [...rows.filter((row) => row.user_id !== id), { user_id: id, workspace_id: workspaceId(), role: memberRole() }]);
       flash("Workspace-Zugriff wurde vergeben.");
     } catch (cause) { setError(errorText(cause)); } finally { setSaving(false); }
   }
@@ -687,7 +687,7 @@ export default function LagerApp() {
                       <button class="button button-primary" type="submit" disabled={saving()}>Zugriff vergeben</button>
                     </form>
                     <div class="table-card admin-members-table"><table><thead><tr><th>Benutzer-ID</th><th>Rolle</th><th>Aktionen</th></tr></thead><tbody>
-                      <For each={workspaceUsers().filter((member) => memberships().some((row) => row.workspace_id === workspaceId() && (row.role === "owner" || row.role === "admin")))}>
+                      <For each={workspaceUsers().filter((member) => member.workspace_id === workspaceId())}>
                         {(member) => <tr><td class="actor-id">{member.user_id}</td><td>{member.role === "owner" ? "Inhaber" : member.role === "admin" ? "Administrator" : "Mitglied"}</td><td><div class="row-actions">
                           <Show when={member.role !== "owner" && member.user_id !== user()?.id}>
                             <select aria-label="Mitgliederrolle ändern" value={member.role} disabled={saving()} onChange={(event) => void changeMemberRole(member.user_id, event.currentTarget.value as "admin" | "member")}><option value="member">Mitglied</option><option value="admin">Administrator</option></select>
