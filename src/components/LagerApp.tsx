@@ -621,7 +621,7 @@ export default function LagerApp() {
 
               <Show when={page() === "locations"}>
                 <section class="section-block">
-                  <div class="section-heading"><div><p class="eyebrow">LAGERSTRUKTUR</p><h2>Alle Standorte</h2><p class="muted">Flache Standortliste – ohne verschachtelte Gebäude- oder Regalstruktur.</p></div><button class="button button-primary" onClick={() => setModal("location")}>＋ Standort anlegen</button></div>
+                  <div class="section-heading"><div><p class="eyebrow">LAGERSTRUKTUR</p><h2>Standorte</h2><p class="muted">Flache Standortliste – ohne verschachtelte Gebäude- oder Regalstruktur.</p></div><button class="button button-primary" onClick={() => setModal("location")}>＋ Standort anlegen</button></div>
                   <div class="location-grid">
                     <For each={locations()}>{(item) => <article class={{ "location-card": true, archived: !item.is_active }}>
                       <span class="location-card-icon">⌖</span><strong>{item.name}</strong><span class="location-stock-count">{stock().filter((row) => row.location_id === item.id).length} Posten</span>
