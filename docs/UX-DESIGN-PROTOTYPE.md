@@ -45,24 +45,24 @@ Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bil
 ### Bestand eines Standorts
 
 - Standortauswahl direkt im Bestandsbereich.
-- Aktionsbereich mit **Einlagern**, **Auffüllen** und **Sammelentnahme**.
+- Aktionsbereich in der Reihenfolge **Produkt hinzufügen**, **Sammelentnahme** und **Auffüllen**.
 - Suchfeld für Produktname oder Chargennummer.
 - Filter: alle Chargen, läuft bald ab, abgelaufen, ohne Ablaufdatum.
 - Desktop zeigt Produkt, Charge, Menge, Ablaufdatum und Status tabellarisch; mobil werden dieselben Informationen als kompaktere Zeilen angeordnet.
 - Ein Chargen-Aktionsdialog bietet Entnahme und Umbuchung.
 
-### Einlagern
+### Produkt hinzufügen
 
 - Produktstammdaten werden nicht als eigener Navigations-/Verwaltungsbereich angezeigt. Im Einlagerungsdialog wird ein vorhandenes Produkt ausgewählt oder inline ein neues Produkt mit Name und Einheit sowie optionalem Hersteller/Beschreibung angelegt. Der Produktstamm bleibt ein technisches Datenbankmodell für konsistente Bezüge in Beständen und Bewegungen.
 
-- Produktname, Standort, Chargennummer, Menge und optionales Ablaufdatum werden in einem Dialog erfasst.
+- Produktname (Auswahl oder Inline-Neuanlage), aktueller Standort, Chargennummer, Menge und optionales Ablaufdatum werden in einem Dialog erfasst.
 - Im Prototyp wird eine bereits vorhandene Produkt-/Chargenkombination am Standort mengenmäßig erhöht, sofern das Ablaufdatum übereinstimmt.
 - Ein Konflikt mit abweichendem Ablaufdatum wird als Validierungsfehler angezeigt.
 
 ### Auffüllen und Sammelentnahme
 
-- **Auffüllen** übernimmt ausgewählte Chargenmengen von einem anderen Standort in den gerade geöffneten Zielstandort.
-- **Sammelentnahme** erlaubt mehrere Positionen und Mengen in einem Vorgang aus dem geöffneten Standort auszubuchen.
+- **Sammelentnahme** öffnet eine Suche nach Produkt oder Chargennummer. Mehrere Positionen und individuelle Mengen werden in einem Vorgang aus dem geöffneten Standort ausgebucht.
+- **Auffüllen** übernimmt ausgewählte Chargenmengen von anderen Standorten in den gerade geöffneten Zielstandort.
 - Für jede Position wird die Charge über eine Suche nach Produkt oder Chargennummer ausgewählt.
 - Die Demo verhindert, dass dieselbe Charge in einem Vorgang mehrfach ausgewählt wird, und prüft die verfügbare Menge.
 
