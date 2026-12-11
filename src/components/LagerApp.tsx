@@ -280,7 +280,7 @@ export default function LagerApp() {
 
   async function saveWorkspaceSettings(event: SubmitEvent) {
     event.preventDefault();
-    if (!canManageWorkspaces() || !adminWorkspaceId()) { setError("Keine Berechtigung."); return; }
+    if (!canAccessAdministration() || !adminWorkspaceId()) { setError("Keine Berechtigung."); return; }
     const name = workspaceName().trim();
     if (!name || name.length > 120) { setError("Bitte einen Workspace-Namen mit maximal 120 Zeichen eingeben."); return; }
     setSaving(true); setError("");
@@ -294,7 +294,7 @@ export default function LagerApp() {
 
   async function addWorkspaceMember(event: SubmitEvent) {
     event.preventDefault();
-    if (!canManageWorkspaces() || !adminWorkspaceId()) { setError("Bitte einen Workspace auswählen."); return; }
+    if (!canAccessAdministration() || !adminWorkspaceId()) { setError("Bitte einen Workspace auswählen."); return; }
     const id = memberUserId();
     if (!id) { setError("Bitte einen Benutzer auswählen."); return; }
     setSaving(true); setError("");
@@ -307,7 +307,7 @@ export default function LagerApp() {
   }
 
   async function changeMemberRole(userId: string, role: "admin" | "member") {
-    if (!canManageWorkspaces() || !adminWorkspaceId() || userId === user()?.id) return;
+    if (!canAccessAdministration() || !adminWorkspaceId() || userId === user()?.id) return;
     setSaving(true); setError("");
     try {
       const data = await callAdmin("update_member_role", { workspace_id: adminWorkspaceId(), user_id: userId, role });
@@ -317,7 +317,7 @@ export default function LagerApp() {
   }
 
   async function removeWorkspaceMember(userId: string) {
-    if (!canManageWorkspaces() || !adminWorkspaceId() || userId === user()?.id) return;
+    if (!canAccessAdministration() || !adminWorkspaceId() || userId === user()?.id) return;
     const targetEmail = adminUsers().find((item) => item.id === userId)?.email ?? userId;
     if (!window.confirm("Soll " + targetEmail + " den Zugriff auf diesen Workspace verlieren?")) return;
     setSaving(true); setError("");
