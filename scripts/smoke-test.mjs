@@ -1,12 +1,16 @@
+import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 
 const host = "127.0.0.1";
 const port = 4311;
 const url = `http://${host}:${port}/`;
+const envExample = await readFile(new URL("../.env.example", import.meta.url), "utf8");
 const env = { ...process.env };
-delete env.VITE_SUPABASE_URL;
-delete env.VITE_SUPABASE_PUBLISHABLE_KEY;
-delete env.VITE_SUPABASE_ANON_KEY;
+
+for (const line of envExample.split(/\r?\n/)) {
+  const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
+  if (match) env[match[1]] = match[2];
+}
 
 const server = spawn(
   process.execPath,
@@ -50,11 +54,11 @@ try {
 
   const contentType = response.headers.get("content-type") ?? "";
   const html = await response.text();
-  if (!contentType.includes("text/html") || !html.includes("Fast startklar.")) {
+  if (!contentType.includes("text/html") || !html.includes("Willkommen zurück.") || !html.includes("LagerApp")) {
     throw new Error(`Unexpected app response. Content-Type: ${contentType}\n${html.slice(0, 1200)}\n${logs}`);
   }
 
-  process.stdout.write("HTTP smoke test passed: LagerApp renders its setup screen.\n");
+  process.stdout.write("HTTP smoke test passed: LagerApp renders its configured sign-in screen.\n");
 } finally {
   server.kill("SIGTERM");
 }
