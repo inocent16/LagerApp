@@ -4,7 +4,7 @@ import { supabase, hasSupabaseConfig } from "~/lib/supabase/client";
 import type { Location, MovementType, Page, Product, StockItem, StockMovement, WorkspaceMembership } from "~/lib/types";
 import { locationSchema, productSchema, quantitySchema, stockEntrySchema } from "~/lib/validation";
 
-type Modal = "" | "location" | "stock" | "remove" | "transfer";
+type Modal = "" | "location" | "stock" | "remove" | "transfer" | "bulk-remove" | "refill";
 type ExpiryFilter = "all" | "soon" | "expired" | "none";
 
 const nav: { id: Page; label: string; icon: string }[] = [
@@ -48,6 +48,9 @@ export default function LagerApp() {
   const [stockRequestKey, setStockRequestKey] = createSignal("");
   const [operationRequestKey, setOperationRequestKey] = createSignal("");
   const [bulkRemovalRequests, setBulkRemovalRequests] = createSignal<Record<string, { key: string; quantity: number }>>({});
+  const [selectedRefillRows, setSelectedRefillRows] = createSignal<string[]>([]);
+  const [refillRequests, setRefillRequests] = createSignal<Record<string, { key: string; quantity: number; target: string }>>({});
+  const [profileOpen, setProfileOpen] = createSignal(false);
   const [modal, setModal] = createSignal<Modal>("");
   const [activeItem, setActiveItem] = createSignal<StockItem | null>(null);
   const [loading, setLoading] = createSignal(true);
@@ -55,14 +58,13 @@ export default function LagerApp() {
   const [message, setMessage] = createSignal("");
   const [error, setError] = createSignal("");
   const [authMode, setAuthMode] = createSignal<"signin" | "signup">("signin");
-  const [workspaceName, setWorkspaceName] = createSignal("");
 
   const activeLocations = () => locations().filter((item) => item.is_active);
   const activeProducts = () => products().filter((item) => item.is_active);
   const currentWorkspace = () => memberships().find((item) => item.workspace_id === workspaceId());
   const product = (id: string) => products().find((item) => item.id === id);
   const location = (id: string | null) => id ? locations().find((item) => item.id === id) : undefined;
-  const stockForLocation = () => stock().filter((item) => !selectedLocation() || item.location_id === selectedLocation());
+  const stockForLocation = () => stock().filter((item) => item.location_id === selectedLocation());
   const filteredStock = () => stockForLocation().filter((item) => {
     const productName = product(item.product_id)?.name ?? "";
     const query = search().trim().toLocaleLowerCase("de");
@@ -78,6 +80,8 @@ export default function LagerApp() {
     .sort((a, b) => (a.expiry_date ?? "").localeCompare(b.expiry_date ?? ""));
   const distinctProductsInStock = () => new Set(stock().map((item) => item.product_id)).size;
   const workspaceLabel = () => currentWorkspace()?.workspaces?.name ?? "Mein Lager";
+  const isWorkspaceAdmin = () => currentWorkspace()?.role === "owner" || currentWorkspace()?.role === "admin";
+  const refillCandidates = () => stock().filter((item) => item.location_id !== selectedLocation() && !!location(item.location_id)?.is_active);
 
   const flash = (text: string) => {
     setMessage(text);
@@ -124,7 +128,11 @@ export default function LagerApp() {
       for (const result of [locationResult, productResult, stockResult, movementResult]) {
         if (result.error) throw result.error;
       }
-      setLocations((locationResult.data ?? []) as Location[]);
+      const loadedLocations = (locationResult.data ?? []) as Location[];
+      setLocations(loadedLocations);
+      if (!loadedLocations.some((item) => item.id === selectedLocation() && item.is_active)) {
+        setSelectedLocation(loadedLocations.find((item) => item.is_active)?.id ?? "");
+      }
       setProducts((productResult.data ?? []) as Product[]);
       setStock((stockResult.data ?? []) as StockItem[]);
       setMovements((movementResult.data ?? []) as StockMovement[]);
@@ -185,37 +193,16 @@ export default function LagerApp() {
     finally { setSaving(false); }
   }
 
-  async function createWorkspace(event: SubmitEvent) {
-    event.preventDefault();
-    if (!supabase) return;
-    const name = workspaceName().trim();
-    if (!name) return;
-    setSaving(true); setError("");
-    try {
-      const { data, error: rpcError } = await supabase.rpc("create_workspace", { p_name: name });
-      if (rpcError) throw rpcError;
-      const { data: membership, error: memberError } = await supabase
-        .from("workspace_members").select("workspace_id, role, workspaces(name)").eq("workspace_id", data).single();
-      if (memberError) throw memberError;
-      const rows = [...memberships(), membership as unknown as WorkspaceMembership];
-      setMemberships(rows);
-      setWorkspaceId(data);
-      await loadData(data);
-      flash("Workspace wurde angelegt.");
-    } catch (cause) { setError(errorText(cause)); }
-    finally { setSaving(false); }
-  }
-
   async function saveLocation(event: SubmitEvent) {
     event.preventDefault();
     if (!supabase) return;
     const form = new FormData(event.currentTarget as HTMLFormElement);
-    const parsed = locationSchema.safeParse({ name: form.get("name"), code: form.get("code") });
+    const parsed = locationSchema.safeParse({ name: form.get("name") });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Ungültige Eingabe."); return; }
     setSaving(true); setError("");
     try {
       const { error: insertError } = await supabase.from("locations").insert({
-        workspace_id: workspaceId(), name: parsed.data.name, code: parsed.data.code || null,
+        workspace_id: workspaceId(), name: parsed.data.name,
       });
       if (insertError) throw insertError;
       setModal(""); await loadData(); flash("Standort angelegt.");
@@ -396,62 +383,107 @@ export default function LagerApp() {
     finally { setSaving(false); }
   }
 
-  async function archiveLocation(item: Location) {
-    if (!supabase || !window.confirm(`Standort „${item.name}“ archivieren? Vorhandene Bestände bleiben erhalten.`)) return;
-    const { error: updateError } = await supabase.from("locations").update({ is_active: false }).eq("id", item.id).eq("workspace_id", workspaceId());
-    if (updateError) setError(errorText(updateError));
-    else { await loadData(); flash("Standort archiviert."); }
+  function openBulkRemoval() {
+    if (!selectedRows().length) return;
+    setError("");
+    setModal("bulk-remove");
   }
 
-  async function bulkRemove() {
+  async function submitBulkRemoval(event: SubmitEvent) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget as HTMLFormElement);
     const items = stock().filter((item) => selectedRows().includes(item.id));
-    if (!items.length || !window.confirm(`${items.length} Position(en) vollständig entnehmen?`)) return;
+    const requests = items.map((item) => ({ item, parsed: quantitySchema.safeParse(form.get(`quantity_${item.id}`)) }));
+    const invalid = requests.find(({ item, parsed }) => !parsed.success || (parsed.success && parsed.data > Number(item.quantity)));
+    if (invalid) {
+      setError(`Bitte prüfe die Entnahmemenge für ${product(invalid.item.product_id)?.name ?? invalid.item.batch_number}.`);
+      return;
+    }
     setSaving(true);
     setError("");
-
     const failures: Array<{ item: StockItem; error: string }> = [];
-    for (const item of items) {
-      const quantity = Number(item.quantity);
+    for (const { item, parsed } of requests) {
+      if (!parsed.success) continue;
+      const quantity = parsed.data;
       const previous = bulkRemovalRequests()[item.id];
-      const idempotencyKey = previous?.quantity === quantity ? previous.key : crypto.randomUUID();
-      setBulkRemovalRequests((current) => ({
-        ...current,
-        [item.id]: { key: idempotencyKey, quantity },
-      }));
-
+      const key = previous?.quantity === quantity ? previous.key : crypto.randomUUID();
+      setBulkRemovalRequests((current) => ({ ...current, [item.id]: { key, quantity } }));
       try {
-        await removeItem(item, quantity, "Sammelentnahme", idempotencyKey);
-      } catch (cause) {
-        failures.push({ item, error: errorText(cause) });
-      }
+        await removeItem(item, quantity, "Sammelentnahme", key);
+        setBulkRemovalRequests((current) => { const next = { ...current }; delete next[item.id]; return next; });
+      } catch (cause) { failures.push({ item, error: errorText(cause) }); }
     }
-
     await loadData();
-    const remainingFailures = failures.filter(({ item }) =>
-      stock().some((current) => current.id === item.id),
-    );
-    const retryIds = new Set(remainingFailures.map(({ item }) => item.id));
-    setBulkRemovalRequests((current) =>
-      Object.fromEntries(Object.entries(current).filter(([id]) => retryIds.has(id))),
-    );
-    setSelectedRows([...retryIds]);
-    setSaving(false);
-
-    if (remainingFailures.length) {
-      setError(`Nicht alle Positionen konnten entnommen werden: ${remainingFailures.map(({ item, error }) => `${item.batch_number}: ${error}`).join(" · ")}`);
+    const remaining = new Set(failures.filter(({ item }) => stock().some((row) => row.id === item.id)).map(({ item }) => item.id));
+    setSelectedRows([...remaining]);
+    if (remaining.size) {
+      setError(`Nicht alle Positionen konnten entnommen werden: ${failures.map(({ item, error }) => `${item.batch_number}: ${error}`).join(" · ")}`);
     } else {
-      flash(`${items.length} Position(en) entnommen.`);
+      setModal("");
+      setSelectedRows([]);
+      flash(`${requests.length} Position(en) entnommen.`);
     }
+    setSaving(false);
   }
 
-  async function signOut() {
+  function openRefill() {
+    setSelectedRefillRows([]);
+    setError("");
+    setModal("refill");
+  }
+
+  async function submitRefill(event: SubmitEvent) {
+    event.preventDefault();
+    if (!supabase || !selectedLocation()) { setError("Bitte zuerst einen Zielstandort auswählen."); return; }
+    const form = new FormData(event.currentTarget as HTMLFormElement);
+    const items = refillCandidates().filter((item) => selectedRefillRows().includes(item.id));
+    if (!items.length) { setError("Bitte wähle mindestens eine Position zum Auffüllen aus."); return; }
+    const requests = items.map((item) => ({ item, parsed: quantitySchema.safeParse(form.get(`quantity_${item.id}`)) }));
+    const invalid = requests.find(({ item, parsed }) => !parsed.success || (parsed.success && parsed.data > Number(item.quantity)));
+    if (invalid) {
+      setError(`Bitte prüfe die Auffüllmenge für ${product(invalid.item.product_id)?.name ?? invalid.item.batch_number}.`);
+      return;
+    }
+    setSaving(true);
+    setError("");
+    const target = selectedLocation();
+    const failures: Array<{ item: StockItem; error: string }> = [];
+    for (const { item, parsed } of requests) {
+      if (!parsed.success) continue;
+      const quantity = parsed.data;
+      const previous = refillRequests()[item.id];
+      const key = previous?.quantity === quantity && previous.target === target ? previous.key : crypto.randomUUID();
+      setRefillRequests((current) => ({ ...current, [item.id]: { key, quantity, target } }));
+      try {
+        const { error: rpcError } = await supabase.rpc("transfer_stock", {
+          p_workspace_id: workspaceId(), p_source_stock_item_id: item.id,
+          p_to_location_id: target, p_quantity: quantity, p_idempotency_key: key, p_note: "Auffüllen",
+        });
+        if (rpcError) throw rpcError;
+        setRefillRequests((current) => { const next = { ...current }; delete next[item.id]; return next; });
+      } catch (cause) { failures.push({ item, error: errorText(cause) }); }
+    }
+    await loadData();
+    const remaining = new Set(failures.filter(({ item }) => stock().some((row) => row.id === item.id)).map(({ item }) => item.id));
+    setSelectedRefillRows([...remaining]);
+    if (remaining.size) {
+      setError(`Nicht alle Positionen konnten aufgefüllt werden: ${failures.map(({ item, error }) => `${item.batch_number}: ${error}`).join(" · ")}`);
+    } else {
+      setModal("");
+      setSelectedRefillRows([]);
+      flash(`${requests.length} Position(en) aufgefüllt.`);
+    }
+    setSaving(false);
+  }
+
+    async function signOut() {
     if (!supabase) return;
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(errorText(signOutError));
   }
 
   function openStock(locationId = "") {
-    setSelectedLocation(locationId);
+    setSelectedLocation(locationId || selectedLocation() || activeLocations()[0]?.id || "");
     setPage("stock");
     setSearch("");
     setExpiryFilter("all");
@@ -491,38 +523,28 @@ export default function LagerApp() {
         </main>
       }>
         <Show when={workspaceId()} fallback={
-          <main class="setup-screen">
-            <section class="setup-card">
-              <div class="brand-mark">L</div>
-              <p class="eyebrow">DEIN ERSTER SCHRITT</p>
-              <h1>Wie heißt dein Lager?</h1>
-              <p class="muted">Ein Workspace bündelt Standorte, Produkte und Bestandsbewegungen deines Teams.</p>
-              <form class="form-stack" onSubmit={createWorkspace}>
-                <label>Name des Workspaces<input value={workspaceName()} onInput={(event) => setWorkspaceName(event.currentTarget.value)} required maxlength="120" placeholder="z. B. Zentrallager" /></label>
-                <button class="button button-primary full" disabled={saving()}>{saving() ? "Wird erstellt …" : "Workspace erstellen"}</button>
-              </form>
-              <Show when={error()}><p class="form-error">{error()}</p></Show>
-              <button class="text-button" onClick={signOut}>Abmelden</button>
-            </section>
-          </main>
+          <main class="setup-screen"><section class="setup-card">
+            <div class="brand-mark">L</div><p class="eyebrow">WORKSPACE-FREIGABE</p>
+            <h1>Noch kein Lager freigegeben.</h1>
+            <p class="muted">Dein Benutzerkonto ist noch keinem Workspace zugeordnet. Bitte wende dich an einen Administrator, damit er dir Zugriff gibt.</p>
+            <Show when={error()}><p class="form-error">{error()}</p></Show>
+            <button class="button button-secondary full" onClick={signOut}>Abmelden</button>
+          </section></main>
         }>
           <div class="app-shell">
             <aside class="sidebar">
               <a class="brand" href="/" aria-label="LagerApp Startseite"><span class="brand-mark">L</span><span>LagerApp</span></a>
-              <div class="workspace-switch"><span class="workspace-dot"></span><select aria-label="Workspace wechseln" value={workspaceId()} onChange={async (event) => { const id = event.currentTarget.value; setWorkspaceId(id); setSelectedLocation(""); await loadData(id); }}><For each={memberships()}>{(item) => <option value={item.workspace_id}>{item.workspaces?.name ?? "Mein Lager"}</option>}</For></select><span class="chevron">⌄</span></div>
+              <Show when={isWorkspaceAdmin() && memberships().length > 1} fallback={<div class="workspace-switch workspace-fixed"><span class="workspace-dot"></span><span>{workspaceLabel()}</span></div>}><div class="workspace-switch"><span class="workspace-dot"></span><select aria-label="Workspace wechseln" value={workspaceId()} onChange={async (event) => { const id = event.currentTarget.value; setWorkspaceId(id); setSelectedLocation(""); setSelectedRows([]); await loadData(id); }}><For each={memberships()}>{(item) => <option value={item.workspace_id}>{item.workspaces?.name ?? "Mein Lager"}</option>}</For></select><span class="chevron">⌄</span></div></Show>
               <p class="nav-caption">MENÜ</p>
               <nav class="side-nav" aria-label="Hauptnavigation">
                 <For each={nav}>{(item) =>
-                  <button class={{ "nav-item": true, active: page() === item.id }} onClick={() => { setPage(item.id); setSelectedLocation(""); }}>
+                  <button class={{ "nav-item": true, active: page() === item.id }} onClick={() => { if (item.id === "stock") openStock(); else { setPage(item.id); setSelectedRows([]); } }}>
                     <span class="nav-icon">{item.icon}</span><span>{item.label}</span>
                     <Show when={item.id === "stock"}><span class="nav-count">{stock().length}</span></Show>
                   </button>
                 }</For>
               </nav>
-              <div class="sidebar-bottom">
-                <div class="profile-row"><div class="avatar">{(user()?.email?.[0] ?? "U").toUpperCase()}</div><div class="profile-copy"><strong>{user()?.email?.split("@")[0]}</strong><span>{user()?.email}</span></div></div>
-                <button class="logout-button" onClick={signOut}>Abmelden ↗</button>
-              </div>
+              <div class="sidebar-bottom"></div>
             </aside>
 
             <main class="main-area">
@@ -530,7 +552,9 @@ export default function LagerApp() {
                 <div><p class="breadcrumb">LAGERAPP <span>/</span> {pageTitle().toUpperCase()}</p><h1>{pageTitle()}</h1></div>
                 <div class="top-actions">
                   <span class="today-label">{new Intl.DateTimeFormat("de-DE", { dateStyle: "long" }).format(new Date())}</span>
-                  <button class="button button-primary" onClick={openStockEntry}>＋ Einlagern</button>
+                  <div class="profile-menu"><button class="profile-trigger" aria-label="Benutzermenü öffnen" aria-expanded={profileOpen()} onClick={() => setProfileOpen(!profileOpen())}><span class="avatar">{(user()?.email?.[0] ?? "U").toUpperCase()}</span></button>
+                    <Show when={profileOpen()}><div class="profile-dropdown"><strong>{user()?.email?.split("@")[0]}</strong><span>{user()?.email}</span><small>{isWorkspaceAdmin() ? "Administrator" : "Mitglied"}</small><button onClick={signOut}>Abmelden ↗</button></div></Show>
+                  </div>
                 </div>
               </header>
 
@@ -549,15 +573,15 @@ export default function LagerApp() {
                   <article class="stat-card"><div class="stat-icon green">◫</div><span>Produkte im Bestand</span><strong>{distinctProductsInStock()}</strong><small>mit aktuellem Bestand</small></article>
                 </section>
                 <section class="section-block">
-                  <div class="section-heading"><div><p class="eyebrow">AUFMERKSAM BLEIBEN</p><h2>Läuft bald ab</h2><p class="muted">Chargen mit Ablaufdatum innerhalb der nächsten 30 Tage oder bereits überschritten.</p></div><button class="text-button" onClick={() => { setPage("stock"); setExpiryFilter("soon"); }}>Bestand ansehen →</button></div>
+                  <div class="section-heading"><div><p class="eyebrow">AUFMERKSAM BLEIBEN</p><h2>Läuft bald ab</h2><p class="muted">Chargen mit Ablaufdatum innerhalb der nächsten 30 Tage oder bereits überschritten.</p></div><button class="text-button" onClick={() => { openStock(); setExpiryFilter("soon"); }}>Bestand ansehen →</button></div>
                   <Show when={expiring().length} fallback={<div class="empty-card"><span class="empty-icon">✓</span><strong>Alles im grünen Bereich</strong><p>Aktuell gibt es keine bald ablaufenden oder abgelaufenen Chargen.</p></div>}>
-                    <div class="table-card"><table><thead><tr><th>Produkt</th><th>Charge</th><th>Standort</th><th>Menge</th><th>Ablaufdatum</th><th>Status</th></tr></thead><tbody>
+                    <div class="table-card"><table><thead><tr><th>Produkt</th><th>Charge</th><th>Menge</th><th>Ablaufdatum</th><th>Status</th></tr></thead><tbody>
                       <For each={expiring().slice(0, 6)}>{(item) => <tr><td class="product-cell">{product(item.product_id)?.name ?? "Unbekannt"}</td><td>{item.batch_number}</td><td>{location(item.location_id)?.name ?? "–"}</td><td>{quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</td><td>{dateLabel(item.expiry_date)}</td><td><ExpiryBadge date={item.expiry_date} /></td></tr>}</For>
                     </tbody></table></div>
                   </Show>
                 </section>
                 <section class="section-block">
-                  <div class="section-heading"><div><p class="eyebrow">SCHNELLZUGRIFF</p><h2>Deine Standorte</h2></div><button class="text-button" onClick={() => setPage("locations")}>Alle Standorte →</button></div>
+                  <div class="section-heading"><div><p class="eyebrow">SCHNELLZUGRIFF</p><h2>Deine Standorte</h2></div><button class="text-button" onClick={() => setPage("locations")}>Standorte ansehen →</button></div>
                   <div class="location-grid">
                     <For each={activeLocations().slice(0, 3)}>{(item) => <button class="location-card" onClick={() => openStock(item.id)}><span class="location-card-icon">⌖</span><strong>{item.name}</strong><span>{stock().filter((row) => row.location_id === item.id).length} Posten</span><span class="card-arrow">↗</span></button>}</For>
                     <Show when={!activeLocations().length}><div class="empty-card"><strong>Noch keine Standorte</strong><p>Lege deinen ersten Lagerort an.</p><button class="button button-secondary" onClick={() => setModal("location")}>Standort anlegen</button></div></Show>
@@ -570,9 +594,9 @@ export default function LagerApp() {
                   <div class="section-heading"><div><p class="eyebrow">LAGERSTRUKTUR</p><h2>Alle Standorte</h2><p class="muted">Flache Standortliste – ohne verschachtelte Gebäude- oder Regalstruktur.</p></div><button class="button button-primary" onClick={() => setModal("location")}>＋ Standort anlegen</button></div>
                   <div class="location-grid">
                     <For each={locations()}>{(item) => <article class={{ "location-card": true, archived: !item.is_active }}>
-                      <span class="location-card-icon">⌖</span><strong>{item.name}</strong><span>{item.code || "Kein Standortcode"}</span><span class="location-stock-count">{stock().filter((row) => row.location_id === item.id).length} Posten</span>
-                      <Show when={item.is_active}><button class="button button-secondary small" onClick={() => openStock(item.id)}>Bestand öffnen →</button><button class="icon-button archive-action" title="Standort archivieren" onClick={() => archiveLocation(item)}>⋯</button></Show>
-                      <Show when={!item.is_active}><span class="status-pill status-muted">Archiviert</span></Show>
+                      <span class="location-card-icon">⌖</span><strong>{item.name}</strong><span class="location-stock-count">{stock().filter((row) => row.location_id === item.id).length} Posten</span>
+                      <Show when={item.is_active}><button class="button button-secondary small" onClick={() => openStock(item.id)}>Bestand öffnen →</button></Show>
+                      <Show when={!item.is_active}><span class="status-pill status-muted">Inaktiv</span></Show>
                     </article>}</For>
                     <Show when={!locations().length}><div class="empty-card"><strong>Hier ist noch Platz.</strong><p>Erstelle deinen ersten Standort, um Bestände einzulagern.</p><button class="button button-primary" onClick={() => setModal("location")}>Standort anlegen</button></div></Show>
                   </div>
@@ -582,9 +606,9 @@ export default function LagerApp() {
               <Show when={page() === "stock"}>
                 <section class="section-block">
                   <div class="stock-toolbar">
-                    <div class="stock-actions"><button class="button button-primary" onClick={openStockEntry}>＋ Einlagern</button><button class="button button-secondary" disabled={!selectedRows().length || saving()} onClick={bulkRemove}>Sammelentnahme ({selectedRows().length})</button></div>
+                    <div class="stock-actions"><button class="button button-primary" onClick={openStockEntry}>＋ Produkt hinzufügen</button><button class="button button-secondary" disabled={!selectedRows().length || saving()} onClick={openBulkRemoval}>Sammelentnahme{selectedRows().length ? ` (${selectedRows().length})` : ""}</button><button class="button button-secondary" onClick={openRefill} disabled={refillCandidates().length === 0 || saving()}>Auffüllen</button></div>
                     <div class="stock-filters">
-                      <select aria-label="Standort auswählen" value={selectedLocation()} onChange={(event) => setSelectedLocation(event.currentTarget.value)}><option value="">Alle Standorte</option><For each={activeLocations()}>{(item) => <option value={item.id}>{item.name}</option>}</For></select>
+                      <select aria-label="Standort auswählen" value={selectedLocation()} onChange={(event) => { setSelectedLocation(event.currentTarget.value); setSelectedRows([]); }}><For each={activeLocations()}>{(item) => <option value={item.id}>{item.name}</option>}</For></select>
                       <input aria-label="Bestand durchsuchen" value={search()} onInput={(event) => setSearch(event.currentTarget.value)} placeholder="Produkt oder Charge suchen …" />
                     </div>
                   </div>
@@ -592,7 +616,7 @@ export default function LagerApp() {
                     <For each={[["all","Alle Chargen"],["soon","Läuft bald ab"],["expired","Abgelaufen"],["none","Ohne Ablaufdatum"]] as [ExpiryFilter,string][]}>{([id,label]) => <button class={{ "filter-tab": true, active: expiryFilter() === id }} onClick={() => setExpiryFilter(id)}>{label}</button>}</For>
                   </div>
                   <div class="table-card stock-table"><table><thead><tr><th><input type="checkbox" aria-label="Alle sichtbaren auswählen" checked={filteredStock().length > 0 && filteredStock().every((item) => selectedRows().includes(item.id))} onChange={(event) => setSelectedRows(event.currentTarget.checked ? filteredStock().map((item) => item.id) : [])} /></th><th>Produkt</th><th>Charge</th><th>Standort</th><th>Menge</th><th>Ablaufdatum</th><th>Status</th><th>Aktionen</th></tr></thead><tbody>
-                    <For each={filteredStock()}>{(item) => <tr><td><input type="checkbox" aria-label={`${item.batch_number} auswählen`} checked={selectedRows().includes(item.id)} onChange={(event) => setSelectedRows(event.currentTarget.checked ? [...selectedRows(), item.id] : selectedRows().filter((id) => id !== item.id))} /></td><td class="product-cell">{product(item.product_id)?.name ?? "Unbekannt"}</td><td>{item.batch_number}</td><td>{location(item.location_id)?.name ?? "–"}</td><td class="quantity-cell">{quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</td><td>{dateLabel(item.expiry_date)}</td><td><ExpiryBadge date={item.expiry_date} /></td><td><div class="row-actions"><button class="text-button" onClick={() => openStockOperation(item, "remove")}>Entnehmen</button><button class="text-button" onClick={() => openStockOperation(item, "transfer")}>Umlagern</button></div></td></tr>}</For>
+                    <For each={filteredStock()}>{(item) => <tr><td><input type="checkbox" aria-label={`${item.batch_number} auswählen`} checked={selectedRows().includes(item.id)} onChange={(event) => setSelectedRows(event.currentTarget.checked ? [...selectedRows(), item.id] : selectedRows().filter((id) => id !== item.id))} /></td><td class="product-cell">{product(item.product_id)?.name ?? "Unbekannt"}</td><td>{item.batch_number}</td><td class="quantity-cell">{quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</td><td>{dateLabel(item.expiry_date)}</td><td><ExpiryBadge date={item.expiry_date} /></td><td><div class="row-actions"><button class="text-button" onClick={() => openStockOperation(item, "remove")}>Entnehmen</button><button class="text-button" onClick={() => openStockOperation(item, "transfer")}>Umlagern</button></div></td></tr>}</For>
                     </tbody></table><Show when={!filteredStock().length}><div class="table-empty">Keine passenden Bestandspositionen gefunden.</div></Show></div>
                 </section>
               </Show>
@@ -608,21 +632,21 @@ export default function LagerApp() {
             </main>
 
             <nav class="mobile-nav" aria-label="Mobile Navigation">
-              <For each={nav}>{(item) => <button class={{ active: page() === item.id }} onClick={() => { setPage(item.id); setSelectedLocation(""); }}><span>{item.icon}</span><small>{item.label}</small></button>}</For>
+              <For each={nav}>{(item) => <button class={{ active: page() === item.id }} onClick={() => { if (item.id === "stock") openStock(); else { setPage(item.id); setSelectedRows([]); } }}><span>{item.icon}</span><small>{item.label}</small></button>}</For>
             </nav>
           </div>
 
           <Show when={modal()}>
             <div class="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) { setModal(""); setError(""); } }}>
               <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-                <div class="modal-heading"><div><p class="eyebrow">LAGERAPP</p><h2 id="modal-title">{modal() === "location" ? "Standort anlegen" : modal() === "stock" ? "Bestand einlagern" : modal() === "remove" ? "Bestand entnehmen" : "Bestand umlagern"}</h2></div><button class="icon-button" onClick={() => { setModal(""); setError(""); }} aria-label="Dialog schließen">×</button></div>
+                <div class="modal-heading"><div><p class="eyebrow">LAGERAPP</p><h2 id="modal-title">{modal() === "location" ? "Standort anlegen" : modal() === "stock" ? "Produkt hinzufügen" : modal() === "remove" ? "Bestand entnehmen" : modal() === "transfer" ? "Bestand umlagern" : modal() === "bulk-remove" ? "Sammelentnahme" : "Auffüllen"}</h2></div><button class="icon-button" onClick={() => { setModal(""); setError(""); }} aria-label="Dialog schließen">×</button></div>
                 <Show when={modal() === "location"}>
-                  <form class="form-stack" onSubmit={saveLocation}><label>Standortname<input name="name" required maxlength="120" placeholder="z. B. Halle A" /></label><label>Standortcode <span class="optional">(optional)</span><input name="code" maxlength="40" placeholder="z. B. HA-01" /></label><button class="button button-primary full" disabled={saving()}>{saving() ? "Wird gespeichert …" : "Standort speichern"}</button></form>
+                  <form class="form-stack" onSubmit={saveLocation}><label>Standortname<input name="name" required maxlength="120" placeholder="z. B. Halle A" /></label><button class="button button-primary full" disabled={saving()}>{saving() ? "Wird gespeichert …" : "Standort speichern"}</button></form>
                 </Show>
                 <Show when={modal() === "stock"}>
                   <Show when={activeLocations().length > 0} fallback={<div class="inline-empty"><p>Zum Einlagern benötigst du mindestens einen aktiven Standort.</p><div class="inline-actions"><button class="button button-secondary" onClick={() => setModal("location")}>Standort anlegen</button></div></div>}>
                     <form class="form-stack" onSubmit={saveStock}>
-                      <label>Standort<select name="location_id" required value={selectedLocation() || activeLocations()[0]?.id}><For each={activeLocations()}>{(item) => <option value={item.id}>{item.name}</option>}</For></select></label>
+                      <label>Standort<input value={location(selectedLocation())?.name ?? "Kein aktiver Standort"} readOnly /></label><input type="hidden" name="location_id" value={selectedLocation()} />
                       <label>Produkt<select name="product_id" required value={newProductMode() ? "__new__" : (selectedProductId() || activeProducts()[0]?.id || "__new__")} onChange={(event) => { const value = event.currentTarget.value; const creating = value === "__new__"; setSelectedProductId(creating ? "" : value); setNewProductMode(creating); setNewProductRequestId(creating ? crypto.randomUUID() : ""); }}>
                         <For each={activeProducts()}>{(item) => <option value={item.id}>{item.name} · {item.unit}</option>}</For>
                         <option value="__new__">＋ Neues Produkt anlegen</option>
@@ -648,6 +672,30 @@ export default function LagerApp() {
                 </Show>
                 <Show when={modal() === "transfer" && activeItem()}>
                   <form class="form-stack" onSubmit={submitTransfer}><div class="selected-stock"><strong>{product(activeItem()!.product_id)?.name}</strong><span>Charge {activeItem()!.batch_number} · {location(activeItem()!.location_id)?.name}</span><b>Verfügbar: {quantityLabel(Number(activeItem()!.quantity), product(activeItem()!.product_id)?.unit ?? "")}</b></div><label>Zielstandort<select name="to_location_id" required><option value="">Bitte auswählen …</option><For each={activeLocations().filter((item) => item.id !== activeItem()!.location_id)}>{(item) => <option value={item.id}>{item.name}</option>}</For></select></label><label>Umlagermenge<input name="quantity" type="number" min="0.001" max={activeItem()!.quantity} step="0.001" required /></label><label>Notiz <span class="optional">(optional)</span><textarea name="note" rows="2" maxlength="1000" /></label><p class="form-hint">Ein passender Bestand am Ziel wird automatisch ergänzt. Die Umlagerung erfolgt atomar.</p><button class="button button-primary full" disabled={saving()}>{saving() ? "Wird gebucht …" : "Umlagerung bestätigen"}</button></form>
+                </Show>
+                <Show when={modal() === "bulk-remove"}>
+                  <form class="form-stack" onSubmit={submitBulkRemoval}>
+                    <p class="form-hint">Lege die Entnahmemenge je ausgewählter Position fest.</p>
+                    <div class="operation-list"><For each={stock().filter((item) => selectedRows().includes(item.id))}>{(item) =>
+                      <div class="operation-row"><div class="operation-copy"><strong>{product(item.product_id)?.name ?? "Unbekannt"}</strong><span>{item.batch_number} · verfügbar {quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</span></div>
+                        <label class="operation-quantity">Menge<input name={`quantity_${item.id}`} type="number" min="0.001" max={item.quantity} step="0.001" value={bulkRemovalRequests()[item.id]?.quantity ?? item.quantity} required /></label>
+                      </div>
+                    }</For></div>
+                    <button class="button button-danger full" disabled={saving()}>{saving() ? "Wird gebucht …" : "Entnahmen buchen"}</button>
+                  </form>
+                </Show>
+                <Show when={modal() === "refill"}>
+                  <form class="form-stack" onSubmit={submitRefill}>
+                    <div class="selected-stock"><strong>Zielstandort: {location(selectedLocation())?.name ?? "–"}</strong><span>Wähle Positionen aus anderen Standorten aus, die hierher übernommen werden sollen.</span></div>
+                    <Show when={refillCandidates().length > 0} fallback={<p class="table-empty">An anderen aktiven Standorten ist kein Bestand zum Auffüllen vorhanden.</p>}>
+                      <div class="operation-list"><For each={refillCandidates()}>{(item) =>
+                        <div class="operation-row"><label class="operation-select"><input type="checkbox" checked={selectedRefillRows().includes(item.id)} onChange={(event) => setSelectedRefillRows(event.currentTarget.checked ? [...selectedRefillRows(), item.id] : selectedRefillRows().filter((id) => id !== item.id))} /><span class="operation-copy"><strong>{product(item.product_id)?.name ?? "Unbekannt"}</strong><span>{item.batch_number} · {location(item.location_id)?.name} · verfügbar {quantityLabel(Number(item.quantity), product(item.product_id)?.unit ?? "")}</span></span></label>
+                          <label class="operation-quantity">Menge<input name={`quantity_${item.id}`} type="number" min="0.001" max={item.quantity} step="0.001" value={refillRequests()[item.id]?.quantity ?? item.quantity} required disabled={!selectedRefillRows().includes(item.id)} /></label>
+                        </div>
+                      }</For></div>
+                    </Show>
+                    <button class="button button-primary full" disabled={saving() || !selectedRefillRows().length}>{saving() ? "Wird aufgefüllt …" : "Auffüllen buchen"}</button>
+                  </form>
                 </Show>
                 <Show when={error()}><p class="form-error">{error()}</p></Show>
               </section>
