@@ -47,6 +47,7 @@ export default function LagerApp() {
   const [newProductRequestId, setNewProductRequestId] = createSignal("");
   const [stockRequestKey, setStockRequestKey] = createSignal("");
   const [operationRequestKey, setOperationRequestKey] = createSignal("");
+  const [bulkRemovalRequests, setBulkRemovalRequests] = createSignal<Record<string, { key: string; quantity: number }>>({});
   const [modal, setModal] = createSignal<Modal>("");
   const [activeItem, setActiveItem] = createSignal<StockItem | null>(null);
   const [loading, setLoading] = createSignal(true);
@@ -405,15 +406,42 @@ export default function LagerApp() {
   async function bulkRemove() {
     const items = stock().filter((item) => selectedRows().includes(item.id));
     if (!items.length || !window.confirm(`${items.length} Position(en) vollständig entnehmen?`)) return;
-    setSaving(true); setError("");
-    const failures: string[] = [];
+    setSaving(true);
+    setError("");
+
+    const failures: Array<{ item: StockItem; error: string }> = [];
     for (const item of items) {
-      try { await removeItem(item, Number(item.quantity), "Sammelentnahme"); }
-      catch (cause) { failures.push(`${item.batch_number}: ${errorText(cause)}`); }
+      const quantity = Number(item.quantity);
+      const previous = bulkRemovalRequests()[item.id];
+      const idempotencyKey = previous?.quantity === quantity ? previous.key : crypto.randomUUID();
+      setBulkRemovalRequests((current) => ({
+        ...current,
+        [item.id]: { key: idempotencyKey, quantity },
+      }));
+
+      try {
+        await removeItem(item, quantity, "Sammelentnahme", idempotencyKey);
+      } catch (cause) {
+        failures.push({ item, error: errorText(cause) });
+      }
     }
-    setSaving(false); setSelectedRows([]); await loadData();
-    if (failures.length) setError(`Nicht alle Positionen konnten entnommen werden: ${failures.join(" · ")}`);
-    else flash(`${items.length} Position(en) entnommen.`);
+
+    await loadData();
+    const remainingFailures = failures.filter(({ item }) =>
+      stock().some((current) => current.id === item.id),
+    );
+    const retryIds = new Set(remainingFailures.map(({ item }) => item.id));
+    setBulkRemovalRequests((current) =>
+      Object.fromEntries(Object.entries(current).filter(([id]) => retryIds.has(id))),
+    );
+    setSelectedRows([...retryIds]);
+    setSaving(false);
+
+    if (remainingFailures.length) {
+      setError(`Nicht alle Positionen konnten entnommen werden: ${remainingFailures.map(({ item, error }) => `${item.batch_number}: ${error}`).join(" · ")}`);
+    } else {
+      flash(`${items.length} Position(en) entnommen.`);
+    }
   }
 
   async function signOut() {
