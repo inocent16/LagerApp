@@ -104,6 +104,10 @@ create index stock_items_expiry_idx
   on public.stock_items(workspace_id, expiry_date)
   where expiry_date is not null;
 
+-- Support product foreign-key checks and workspace-scoped stock lookups.
+create index stock_items_workspace_product_idx
+  on public.stock_items(workspace_id, product_id);
+
 create table public.stock_movements (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete restrict,
@@ -152,6 +156,16 @@ create table public.stock_movements (
 
 create index stock_movements_workspace_created_idx
   on public.stock_movements(workspace_id, created_at desc);
+
+-- Support foreign-key checks for product and location references.
+create index stock_movements_workspace_product_idx
+  on public.stock_movements(workspace_id, product_id);
+
+create index stock_movements_workspace_from_location_idx
+  on public.stock_movements(workspace_id, from_location_id);
+
+create index stock_movements_workspace_to_location_idx
+  on public.stock_movements(workspace_id, to_location_id);
 
 create or replace function private.set_updated_at()
 returns trigger
