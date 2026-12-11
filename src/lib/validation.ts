@@ -22,6 +22,8 @@ export const stockSchema = z.object({
   expiry_date: z.string().optional(),
 });
 
+export const stockEntrySchema = stockSchema.omit({ product_id: true });
+
 export const quantitySchema = z.coerce.number().positive()
   .refine((value) => Number.isFinite(value) && Number(value.toFixed(3)) === value,
     "Maximal drei Nachkommastellen sind erlaubt.");

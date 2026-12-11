@@ -46,6 +46,8 @@ Auf großen Bildschirmen wird eine linke Seitenleiste verwendet. Auf kleinen Bil
 
 ### Einlagern
 
+- Produktstammdaten werden nicht als eigener Navigations-/Verwaltungsbereich angezeigt. Im Einlagerungsdialog wird ein vorhandenes Produkt ausgewählt oder inline ein neues Produkt mit Name und Einheit sowie optionalem Hersteller/Beschreibung angelegt. Der Produktstamm bleibt ein technisches Datenbankmodell für konsistente Bezüge in Beständen und Bewegungen.
+
 - Produktname, Standort, Chargennummer, Menge und optionales Ablaufdatum werden in einem Dialog erfasst.
 - Im Prototyp wird eine bereits vorhandene Produkt-/Chargenkombination am Standort mengenmäßig erhöht, sofern das Ablaufdatum übereinstimmt.
 - Ein Konflikt mit abweichendem Ablaufdatum wird als Validierungsfehler angezeigt.

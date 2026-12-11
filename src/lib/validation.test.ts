@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { locationSchema, productSchema, quantitySchema, stockSchema } from "./validation";
+import { locationSchema, productSchema, quantitySchema, stockEntrySchema, stockSchema } from "./validation";
 
 const uuidA = "2c4e6f80-1234-4abc-8def-0123456789ab";
 const uuidB = "3d5f7a91-2345-4bcd-9ef0-123456789abc";
@@ -24,6 +24,11 @@ describe("LagerApp validation", () => {
       location_id: uuidA, product_id: uuidB, batch_number: "",
       quantity: "1",
     }).success).toBe(false);
+  });
+
+  it("validates stock-entry fields independently of the product selection", () => {
+    expect(stockEntrySchema.safeParse({ location_id: uuidA, batch_number: "LOT-1", quantity: "2.5" }).success).toBe(true);
+    expect(stockEntrySchema.safeParse({ location_id: uuidA, batch_number: "", quantity: "2.5" }).success).toBe(false);
   });
 
   it("limits quantities to three decimal places and positive values", () => {

@@ -2,9 +2,9 @@ import { For, Show, createSignal, onMount } from "solid-js";
 import type { User } from "@supabase/supabase-js";
 import { supabase, hasSupabaseConfig } from "~/lib/supabase/client";
 import type { Location, MovementType, Page, Product, StockItem, StockMovement, WorkspaceMembership } from "~/lib/types";
-import { locationSchema, productSchema, quantitySchema, stockSchema } from "~/lib/validation";
+import { locationSchema, productSchema, quantitySchema, stockEntrySchema } from "~/lib/validation";
 
-type Modal = "" | "location" | "product" | "stock" | "remove" | "transfer";
+type Modal = "" | "location" | "stock" | "remove" | "transfer";
 type ExpiryFilter = "all" | "soon" | "expired" | "none";
 
 const nav: { id: Page; label: string; icon: string }[] = [
@@ -42,6 +42,8 @@ export default function LagerApp() {
   const [search, setSearch] = createSignal("");
   const [expiryFilter, setExpiryFilter] = createSignal<ExpiryFilter>("all");
   const [selectedRows, setSelectedRows] = createSignal<string[]>([]);
+  const [selectedProductId, setSelectedProductId] = createSignal("");
+  const [newProductMode, setNewProductMode] = createSignal(false);
   const [modal, setModal] = createSignal<Modal>("");
   const [activeItem, setActiveItem] = createSignal<StockItem | null>(null);
   const [loading, setLoading] = createSignal(true);
@@ -213,51 +215,88 @@ export default function LagerApp() {
     finally { setSaving(false); }
   }
 
-  async function saveProduct(event: SubmitEvent) {
-    event.preventDefault();
-    if (!supabase) return;
-    const form = new FormData(event.currentTarget as HTMLFormElement);
-    const parsed = productSchema.safeParse({
-      name: form.get("name"), manufacturer: form.get("manufacturer"),
-      description: form.get("description"), unit: form.get("unit"),
-    });
-    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Ungültige Eingabe."); return; }
-    setSaving(true); setError("");
-    try {
-      const { error: insertError } = await supabase.from("products").insert({
-        workspace_id: workspaceId(), ...parsed.data,
-        manufacturer: parsed.data.manufacturer || null,
-        description: parsed.data.description || null,
-      });
-      if (insertError) throw insertError;
-      setModal(""); await loadData(); flash("Produkt angelegt.");
-    } catch (cause) { setError(errorText(cause)); }
-    finally { setSaving(false); }
-  }
-
   async function saveStock(event: SubmitEvent) {
     event.preventDefault();
     if (!supabase) return;
     const form = new FormData(event.currentTarget as HTMLFormElement);
-    const raw = {
-      location_id: form.get("location_id"), product_id: form.get("product_id"),
-      batch_number: form.get("batch_number"), quantity: form.get("quantity"),
+    const productChoice = String(form.get("product_id") ?? "");
+    const entry = stockEntrySchema.safeParse({
+      location_id: form.get("location_id"),
+      batch_number: form.get("batch_number"),
+      quantity: form.get("quantity"),
       expiry_date: form.get("expiry_date") || undefined,
-    };
-    const parsed = stockSchema.safeParse(raw);
-    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Ungültige Eingabe."); return; }
-    setSaving(true); setError("");
+    });
+    if (!entry.success) {
+      setError(entry.error.issues[0]?.message ?? "Bitte prüfe deine Eingaben.");
+      return;
+    }
+
+    let productId = productChoice;
+    let parsedProduct: ReturnType<typeof productSchema.parse> | null = null;
+    if (productChoice === "__new__") {
+      const result = productSchema.safeParse({
+        name: form.get("new_product_name"),
+        manufacturer: form.get("new_product_manufacturer"),
+        description: form.get("new_product_description"),
+        unit: form.get("new_product_unit"),
+      });
+      if (!result.success) {
+        setError(result.error.issues[0]?.message ?? "Bitte prüfe die Produktangaben.");
+        return;
+      }
+      parsedProduct = result.data;
+    } else if (!productChoice) {
+      setError("Bitte wähle ein Produkt aus oder lege ein neues an.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    let createdProduct = false;
     try {
+      if (parsedProduct) {
+        const { data, error: insertError } = await supabase.from("products").insert({
+          workspace_id: workspaceId(),
+          ...parsedProduct,
+          manufacturer: parsedProduct.manufacturer || null,
+          description: parsedProduct.description || null,
+        }).select("*").single();
+        if (insertError) throw insertError;
+        const newProduct = data as Product;
+        productId = newProduct.id;
+        setProducts((current) => [...current, newProduct].sort((a, b) => a.name.localeCompare(b.name, "de")));
+        setSelectedProductId(productId);
+        setNewProductMode(false);
+        createdProduct = true;
+      }
+
       const { error: rpcError } = await supabase.rpc("add_stock", {
-        p_workspace_id: workspaceId(), p_location_id: parsed.data.location_id,
-        p_product_id: parsed.data.product_id, p_batch_number: parsed.data.batch_number,
-        p_expiry_date: parsed.data.expiry_date || null, p_quantity: parsed.data.quantity,
-        p_idempotency_key: crypto.randomUUID(), p_note: null,
+        p_workspace_id: workspaceId(),
+        p_location_id: entry.data.location_id,
+        p_product_id: productId,
+        p_batch_number: entry.data.batch_number,
+        p_expiry_date: entry.data.expiry_date || null,
+        p_quantity: entry.data.quantity,
+        p_idempotency_key: crypto.randomUUID(),
+        p_note: null,
       });
       if (rpcError) throw rpcError;
-      setModal(""); await loadData(); flash("Bestand wurde eingelagert.");
-    } catch (cause) { setError(errorText(cause)); }
-    finally { setSaving(false); }
+      setModal("");
+      await loadData();
+      flash(createdProduct ? "Produkt angelegt und Bestand eingelagert." : "Bestand wurde eingelagert.");
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openStockEntry() {
+    const firstProduct = activeProducts()[0]?.id ?? "";
+    setSelectedProductId(firstProduct);
+    setNewProductMode(!firstProduct);
+    setError("");
+    setModal("stock");
   }
 
   async function removeItem(item: StockItem, quantity: number, note: string | null = null) {
@@ -312,13 +351,6 @@ export default function LagerApp() {
     const { error: updateError } = await supabase.from("locations").update({ is_active: false }).eq("id", item.id).eq("workspace_id", workspaceId());
     if (updateError) setError(errorText(updateError));
     else { await loadData(); flash("Standort archiviert."); }
-  }
-
-  async function archiveProduct(item: Product) {
-    if (!supabase || !window.confirm(`Produkt „${item.name}“ archivieren? Historische Bestände bleiben erhalten.`)) return;
-    const { error: updateError } = await supabase.from("products").update({ is_active: false }).eq("id", item.id).eq("workspace_id", workspaceId());
-    if (updateError) setError(errorText(updateError));
-    else { await loadData(); flash("Produkt archiviert."); }
   }
 
   async function bulkRemove() {
@@ -421,7 +453,7 @@ export default function LagerApp() {
                 <div><p class="breadcrumb">LAGERAPP <span>/</span> {pageTitle().toUpperCase()}</p><h1>{pageTitle()}</h1></div>
                 <div class="top-actions">
                   <span class="today-label">{new Intl.DateTimeFormat("de-DE", { dateStyle: "long" }).format(new Date())}</span>
-                  <button class="button button-primary" onClick={() => setModal("stock")}>＋ Einlagern</button>
+                  <button class="button button-primary" onClick={openStockEntry}>＋ Einlagern</button>
                 </div>
               </header>
 
@@ -468,18 +500,12 @@ export default function LagerApp() {
                     <Show when={!locations().length}><div class="empty-card"><strong>Hier ist noch Platz.</strong><p>Erstelle deinen ersten Standort, um Bestände einzulagern.</p><button class="button button-primary" onClick={() => setModal("location")}>Standort anlegen</button></div></Show>
                   </div>
                 </section>
-                <section class="section-block">
-                  <div class="section-heading"><div><p class="eyebrow">STAMMDATEN</p><h2>Produkte</h2><p class="muted">Produkte werden einmalig im Workspace angelegt und an mehreren Standorten verwendet.</p></div><button class="button button-secondary" onClick={() => setModal("product")}>＋ Produkt anlegen</button></div>
-                  <div class="table-card"><table><thead><tr><th>Produkt</th><th>Hersteller</th><th>Einheit</th><th>Status</th><th></th></tr></thead><tbody>
-                    <For each={products()}>{(item) => <tr><td class="product-cell">{item.name}</td><td>{item.manufacturer || "–"}</td><td>{item.unit}</td><td><span classList={{ "status-pill": true, "status-muted": !item.is_active, "status-good": item.is_active }}>{item.is_active ? "Aktiv" : "Archiviert"}</span></td><td>{item.is_active ? <button class="text-button" onClick={() => archiveProduct(item)}>Archivieren</button> : null}</td></tr>}</For>
-                  </tbody></table><Show when={!products().length}><p class="table-empty">Noch keine Produkte angelegt.</p></Show></div>
-                </section>
               </Show>
 
               <Show when={page() === "stock"}>
                 <section class="section-block">
                   <div class="stock-toolbar">
-                    <div class="stock-actions"><button class="button button-primary" onClick={() => setModal("stock")}>＋ Einlagern</button><button class="button button-secondary" onClick={() => setModal("product")}>Produkt anlegen</button><button class="button button-secondary" disabled={!selectedRows().length || saving()} onClick={bulkRemove}>Sammelentnahme ({selectedRows().length})</button></div>
+                    <div class="stock-actions"><button class="button button-primary" onClick={openStockEntry}>＋ Einlagern</button><button class="button button-secondary" disabled={!selectedRows().length || saving()} onClick={bulkRemove}>Sammelentnahme ({selectedRows().length})</button></div>
                     <div class="stock-filters">
                       <select aria-label="Standort auswählen" value={selectedLocation()} onChange={(event) => setSelectedLocation(event.currentTarget.value)}><option value="">Alle Standorte</option><For each={activeLocations()}>{(item) => <option value={item.id}>{item.name}</option>}</For></select>
                       <input aria-label="Bestand durchsuchen" value={search()} onInput={(event) => setSearch(event.currentTarget.value)} placeholder="Produkt oder Charge suchen …" />
@@ -512,21 +538,30 @@ export default function LagerApp() {
           <Show when={modal()}>
             <div class="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) { setModal(""); setError(""); } }}>
               <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-                <div class="modal-heading"><div><p class="eyebrow">LAGERAPP</p><h2 id="modal-title">{modal() === "location" ? "Standort anlegen" : modal() === "product" ? "Produkt anlegen" : modal() === "stock" ? "Bestand einlagern" : modal() === "remove" ? "Bestand entnehmen" : "Bestand umlagern"}</h2></div><button class="icon-button" onClick={() => { setModal(""); setError(""); }} aria-label="Dialog schließen">×</button></div>
+                <div class="modal-heading"><div><p class="eyebrow">LAGERAPP</p><h2 id="modal-title">{modal() === "location" ? "Standort anlegen" : modal() === "stock" ? "Bestand einlagern" : modal() === "remove" ? "Bestand entnehmen" : "Bestand umlagern"}</h2></div><button class="icon-button" onClick={() => { setModal(""); setError(""); }} aria-label="Dialog schließen">×</button></div>
                 <Show when={modal() === "location"}>
                   <form class="form-stack" onSubmit={saveLocation}><label>Standortname<input name="name" required maxlength="120" placeholder="z. B. Halle A" /></label><label>Standortcode <span class="optional">(optional)</span><input name="code" maxlength="40" placeholder="z. B. HA-01" /></label><button class="button button-primary full" disabled={saving()}>{saving() ? "Wird gespeichert …" : "Standort speichern"}</button></form>
                 </Show>
-                <Show when={modal() === "product"}>
-                  <form class="form-stack" onSubmit={saveProduct}><label>Produktname<input name="name" required maxlength="180" placeholder="z. B. Infusionslösung" /></label><label>Hersteller <span class="optional">(optional)</span><input name="manufacturer" maxlength="180" /></label><label>Einheit<input name="unit" required maxlength="24" placeholder="Stück, kg, Liter …" /></label><label>Beschreibung <span class="optional">(optional)</span><textarea name="description" rows="3" maxlength="4000" /></label><button class="button button-primary full" disabled={saving()}>{saving() ? "Wird gespeichert …" : "Produkt speichern"}</button></form>
-                </Show>
                 <Show when={modal() === "stock"}>
-                  <Show when={activeLocations().length && activeProducts().length} fallback={<div class="inline-empty"><p>Zum Einlagern benötigst du mindestens einen aktiven Standort und ein aktives Produkt.</p><div class="inline-actions"><button class="button button-secondary" onClick={() => setModal("location")}>Standort anlegen</button><button class="button button-secondary" onClick={() => setModal("product")}>Produkt anlegen</button></div></div>}>
+                  <Show when={activeLocations().length > 0} fallback={<div class="inline-empty"><p>Zum Einlagern benötigst du mindestens einen aktiven Standort.</p><div class="inline-actions"><button class="button button-secondary" onClick={() => setModal("location")}>Standort anlegen</button></div></div>}>
                     <form class="form-stack" onSubmit={saveStock}>
                       <label>Standort<select name="location_id" required value={selectedLocation() || activeLocations()[0]?.id}><For each={activeLocations()}>{(item) => <option value={item.id}>{item.name}</option>}</For></select></label>
-                      <label>Produkt<select name="product_id" required><For each={activeProducts()}>{(item) => <option value={item.id}>{item.name} · {item.unit}</option>}</For></select></label>
+                      <label>Produkt<select name="product_id" required value={newProductMode() ? "__new__" : (selectedProductId() || activeProducts()[0]?.id || "__new__")} onChange={(event) => { const value = event.currentTarget.value; setSelectedProductId(value === "__new__" ? "" : value); setNewProductMode(value === "__new__"); }}>
+                        <For each={activeProducts()}>{(item) => <option value={item.id}>{item.name} · {item.unit}</option>}</For>
+                        <option value="__new__">＋ Neues Produkt anlegen</option>
+                      </select></label>
+                      <Show when={newProductMode()}>
+                        <div class="new-product-fields">
+                          <p class="form-hint">Neues Produkt – die Angaben werden gespeichert und direkt für diese Einlagerung verwendet.</p>
+                          <label>Produktname<input name="new_product_name" required maxlength="180" placeholder="z. B. Infusionslösung" /></label>
+                          <label>Einheit<input name="new_product_unit" required maxlength="24" placeholder="Stück, Packung, kg, Liter …" /></label>
+                          <label>Hersteller <span class="optional">(optional)</span><input name="new_product_manufacturer" maxlength="180" /></label>
+                          <label>Beschreibung <span class="optional">(optional)</span><textarea name="new_product_description" rows="2" maxlength="4000" /></label>
+                        </div>
+                      </Show>
                       <label>Chargennummer<input name="batch_number" required maxlength="120" placeholder="Charge / LOT" /></label>
                       <div class="form-grid"><label>Menge<input name="quantity" type="number" min="0.001" step="0.001" required placeholder="0,000" /></label><label>Ablaufdatum <span class="optional">(optional)</span><input name="expiry_date" type="date" min="1900-01-01" /></label></div>
-                      <p class="form-hint">Gleiche Identitäten am selben Standort werden automatisch zusammengeführt. Unterschiedliche Ablaufdaten bleiben getrennte Posten.</p>
+                      <p class="form-hint">Gleiche Produkt-/Chargen-/Ablaufdatum-Identitäten am selben Standort werden automatisch zusammengeführt.</p>
                       <button class="button button-primary full" disabled={saving()}>{saving() ? "Wird gebucht …" : "Einlagerung buchen"}</button>
                     </form>
                   </Show>
