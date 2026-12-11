@@ -1,6 +1,18 @@
 # LagerApp – Roadmap
 
 ## V0.1 – Kernsystem
+
+### Datenbank-Fundament
+- [x] Supabase-Projekt und lokale Supabase-Konfiguration
+- [x] Initiales PostgreSQL-Schema mit sechs Anwendungstabellen
+- [x] Workspace-Isolation und RLS auf allen Anwendungstabellen
+- [x] RPCs für Zugang, Entnahme und atomare Umlagerung
+- [x] pgTAP-Tests: 64/64 lokal bestanden; Schema-Lint ohne Fehler
+- [x] Initialmigration `20261209072000` auf Production angewendet
+- [x] Vier Foreign-Key-Indizes direkt auf Production angelegt
+- [ ] Folge-Migration `20261211014000_add_stock_foreign_key_indexes.sql` lokal testen und mit der Remote-Migrationshistorie synchronisieren
+
+### Anwendung / UI
 - [ ] SolidJS 2.x / Solid Start-Mode / TypeScript-Projektgerüst
 - [ ] Supabase-Projekt und lokale Supabase-Konfiguration
 - [ ] Authentifizierung und Workspace-Mitgliedschaften
