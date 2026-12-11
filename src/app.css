@@ -24,3 +24,6 @@
 .operation-select .operation-copy{flex:1}
 .stock-actions .button{white-space:nowrap}
 @media(max-width:760px){.top-actions{gap:10px}.profile-dropdown{right:0}.operation-row{grid-template-columns:minmax(0,1fr) 92px;padding:9px;gap:8px}.operation-quantity input{font-size:10px!important}}
+
+.workspace-create{width:100%;margin:-21px 2px 25px;padding:8px 11px;text-align:left;border:1px solid #ffffff24;border-radius:8px;background:#ffffff0b;color:#d4deeb;font-size:10px;font-weight:700}
+.workspace-create:hover{background:#ffffff18;color:#fff}
