@@ -6,6 +6,9 @@ import { locationSchema, productSchema, quantitySchema, stockEntrySchema } from 
 
 type Modal = "" | "location" | "stock" | "remove" | "transfer" | "bulk-remove" | "refill" | "workspace";
 type ExpiryFilter = "all" | "soon" | "expired" | "none";
+type AdminUser = { id: string; email: string | null; created_at: string; last_sign_in_at: string | null; email_confirmed_at: string | null; banned_until: string | null; is_anonymous: boolean; provider: string | null };
+type AdminWorkspace = { id: string; name: string; created_at: string };
+type AdminMembership = { workspace_id: string; user_id: string; role: "owner" | "admin" | "member" };
 
 const nav: { id: Page; label: string; icon: string }[] = [
   { id: "overview", label: "Übersicht", icon: "⌂" },
@@ -56,6 +59,12 @@ export default function LagerApp() {
   const [workspaceName, setWorkspaceName] = createSignal("");
   const [memberUserId, setMemberUserId] = createSignal("");
   const [memberRole, setMemberRole] = createSignal<"admin" | "member">("member");
+  const [adminTab, setAdminTab] = createSignal<"workspaces" | "users">("workspaces");
+  const [adminUsers, setAdminUsers] = createSignal<AdminUser[]>([]);
+  const [adminWorkspaces, setAdminWorkspaces] = createSignal<AdminWorkspace[]>([]);
+  const [adminWorkspaceId, setAdminWorkspaceId] = createSignal("");
+  const [userSearch, setUserSearch] = createSignal("");
+  const [adminLoading, setAdminLoading] = createSignal(false);
   const [modal, setModal] = createSignal<Modal>("");
   const [activeItem, setActiveItem] = createSignal<StockItem | null>(null);
   const [loading, setLoading] = createSignal(true);
@@ -88,11 +97,47 @@ export default function LagerApp() {
   const isWorkspaceAdmin = () => currentWorkspace()?.role === "owner" || currentWorkspace()?.role === "admin";
   const canManageWorkspaces = () => memberships().some((item) => item.role === "owner" || item.role === "admin");
   const refillCandidates = () => stock().filter((item) => item.location_id !== selectedLocation() && !!location(item.location_id)?.is_active && !!product(item.product_id)?.is_active);
+  const selectedAdminWorkspace = () => adminWorkspaces().find((item) => item.id === adminWorkspaceId());
+  const selectedWorkspaceMembers = () => workspaceUsers().filter((item) => item.workspace_id === adminWorkspaceId());
+  const filteredAdminUsers = () => {
+    const query = userSearch().trim().toLocaleLowerCase("de");
+    return adminUsers().filter((item) => !query || (item.email ?? "").toLocaleLowerCase("de").includes(query) || item.id.toLowerCase().includes(query));
+  };
+  const userIsBanned = (item: AdminUser) => !!item.banned_until && new Date(item.banned_until).getTime() > Date.now();
+  const userWorkspaceNames = (userId: string) => workspaceUsers().filter((item) => item.user_id === userId)
+    .map((item) => adminWorkspaces().find((workspace) => workspace.id === item.workspace_id)?.name ?? "Workspace").join(", ");
 
   const flash = (text: string) => {
     setMessage(text);
     window.setTimeout(() => setMessage(""), 3500);
   };
+
+  async function callAdmin(action: string, payload: Record<string, unknown> = {}) {
+    if (!supabase) throw new Error("Supabase ist nicht konfiguriert.");
+    const { data, error: invokeError } = await supabase.functions.invoke("admin-console", { body: { action, ...payload } });
+    if (invokeError) throw invokeError;
+    if (data?.error) throw new Error(String(data.error));
+    return data;
+  }
+
+  async function loadAdminConsole() {
+    if (!canManageWorkspaces() || !supabase) return;
+    setAdminLoading(true); setError("");
+    try {
+      const data = await callAdmin("list");
+      const users = (data.users ?? []) as AdminUser[];
+      const workspaces = (data.workspaces ?? []) as AdminWorkspace[];
+      const adminMembers = (data.memberships ?? []) as AdminMembership[];
+      setAdminUsers(users);
+      setAdminWorkspaces(workspaces);
+      setWorkspaceUsers(adminMembers);
+      const nextId = workspaces.some((item) => item.id === adminWorkspaceId()) ? adminWorkspaceId()
+        : workspaces.some((item) => item.id === workspaceId()) ? workspaceId() : workspaces[0]?.id ?? "";
+      setAdminWorkspaceId(nextId);
+      setWorkspaceName(workspaces.find((item) => item.id === nextId)?.name ?? "");
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setAdminLoading(false); }
+  }
 
   async function loadMemberships(activeUser: User) {
     if (!supabase) return;
@@ -103,13 +148,7 @@ export default function LagerApp() {
     if (queryError) throw queryError;
     const rows = (data ?? []) as unknown as WorkspaceMembership[];
     setMemberships(rows);
-    const adminWorkspaceIds = rows.filter((row) => row.role === "owner" || row.role === "admin").map((row) => row.workspace_id);
-    if (adminWorkspaceIds.length) {
-      const { data: memberRows, error: memberError } = await supabase
-        .from("workspace_members").select("user_id, workspace_id, role").in("workspace_id", adminWorkspaceIds);
-      if (memberError) throw memberError;
-      setWorkspaceUsers((memberRows ?? []) as Array<{ user_id: string; workspace_id: string; role: "owner" | "admin" | "member" }>);
-    } else { setWorkspaceUsers([]); }
+    setWorkspaceUsers([]);
     if (rows.length) {
       const nextId = rows.some((row) => row.workspace_id === workspaceId()) ? workspaceId() : rows[0].workspace_id;
       setWorkspaceId(nextId);
@@ -169,6 +208,8 @@ export default function LagerApp() {
       if (!activeUser) {
         setMemberships([]);
         setWorkspaceUsers([]);
+        setAdminUsers([]);
+        setAdminWorkspaces([]);
         setWorkspaceId("");
         clearData();
         setLoading(false);
@@ -229,6 +270,7 @@ export default function LagerApp() {
       setWorkspaceName("");
       setModal("");
       await loadData(data);
+      await loadAdminConsole();
       flash("Workspace wurde angelegt.");
     } catch (cause) { setError(errorText(cause)); }
     finally { setSaving(false); }
@@ -236,57 +278,66 @@ export default function LagerApp() {
 
   async function saveWorkspaceSettings(event: SubmitEvent) {
     event.preventDefault();
-    if (!supabase || !isWorkspaceAdmin()) { setError("Keine Berechtigung."); return; }
+    if (!canManageWorkspaces() || !adminWorkspaceId()) { setError("Keine Berechtigung."); return; }
     const name = workspaceName().trim();
     if (!name || name.length > 120) { setError("Bitte einen Workspace-Namen mit maximal 120 Zeichen eingeben."); return; }
     setSaving(true); setError("");
     try {
-      const { error: updateError } = await supabase.from("workspaces").update({ name }).eq("id", workspaceId());
-      if (updateError) throw updateError;
-      setMemberships((rows) => rows.map((row) => row.workspace_id === workspaceId() ? { ...row, workspaces: { name } } : row));
+      const data = await callAdmin("rename_workspace", { workspace_id: adminWorkspaceId(), name });
+      setAdminWorkspaces((rows) => rows.map((item) => item.id === adminWorkspaceId() ? data.workspace as AdminWorkspace : item));
+      setMemberships((rows) => rows.map((row) => row.workspace_id === adminWorkspaceId() ? { ...row, workspaces: { name } } : row));
       flash("Workspace wurde aktualisiert.");
     } catch (cause) { setError(errorText(cause)); } finally { setSaving(false); }
   }
 
   async function addWorkspaceMember(event: SubmitEvent) {
     event.preventDefault();
-    if (!supabase || !isWorkspaceAdmin()) { setError("Keine Berechtigung."); return; }
-    const id = memberUserId().trim();
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
-      setError("Bitte eine gültige Benutzer-UUID eingeben."); return;
-    }
+    if (!canManageWorkspaces() || !adminWorkspaceId()) { setError("Bitte einen Workspace auswählen."); return; }
+    const id = memberUserId();
+    if (!id) { setError("Bitte einen Benutzer auswählen."); return; }
     setSaving(true); setError("");
     try {
-      const { error: insertError } = await supabase.from("workspace_members").insert({ workspace_id: workspaceId(), user_id: id, role: memberRole() });
-      if (insertError) throw insertError;
+      const data = await callAdmin("add_member", { workspace_id: adminWorkspaceId(), user_id: id, role: memberRole() });
+      setWorkspaceUsers((rows) => [...rows.filter((row) => !(row.workspace_id === adminWorkspaceId() && row.user_id === id)), data.membership as AdminMembership]);
       setMemberUserId("");
-      setWorkspaceUsers((rows) => [...rows.filter((row) => row.user_id !== id), { user_id: id, workspace_id: workspaceId(), role: memberRole() }]);
       flash("Workspace-Zugriff wurde vergeben.");
     } catch (cause) { setError(errorText(cause)); } finally { setSaving(false); }
   }
 
   async function changeMemberRole(userId: string, role: "admin" | "member") {
-    if (!supabase || !isWorkspaceAdmin() || userId === user()?.id) return;
+    if (!canManageWorkspaces() || !adminWorkspaceId() || userId === user()?.id) return;
     setSaving(true); setError("");
     try {
-      const { error: updateError } = await supabase.from("workspace_members").update({ role })
-        .eq("workspace_id", workspaceId()).eq("user_id", userId);
-      if (updateError) throw updateError;
-      setWorkspaceUsers((rows) => rows.map((row) => row.user_id === userId ? { ...row, role } : row));
+      const data = await callAdmin("update_member_role", { workspace_id: adminWorkspaceId(), user_id: userId, role });
+      setWorkspaceUsers((rows) => rows.map((row) => row.workspace_id === adminWorkspaceId() && row.user_id === userId ? data.membership as AdminMembership : row));
       flash("Mitgliederrolle aktualisiert.");
     } catch (cause) { setError(errorText(cause)); } finally { setSaving(false); }
   }
 
   async function removeWorkspaceMember(userId: string) {
-    if (!supabase || !isWorkspaceAdmin() || userId === user()?.id) return;
-    if (!window.confirm("Soll dieser Benutzer den Zugriff auf den aktuellen Workspace verlieren?")) return;
+    if (!canManageWorkspaces() || !adminWorkspaceId() || userId === user()?.id) return;
+    const targetEmail = adminUsers().find((item) => item.id === userId)?.email ?? userId;
+    if (!window.confirm("Soll " + targetEmail + " den Zugriff auf diesen Workspace verlieren?")) return;
     setSaving(true); setError("");
     try {
-      const { error: deleteError } = await supabase.from("workspace_members").delete()
-        .eq("workspace_id", workspaceId()).eq("user_id", userId);
-      if (deleteError) throw deleteError;
-      setWorkspaceUsers((rows) => rows.filter((row) => row.user_id !== userId));
+      await callAdmin("remove_member", { workspace_id: adminWorkspaceId(), user_id: userId });
+      setWorkspaceUsers((rows) => rows.filter((row) => !(row.workspace_id === adminWorkspaceId() && row.user_id === userId)));
       flash("Workspace-Zugriff wurde entzogen.");
+    } catch (cause) { setError(errorText(cause)); } finally { setSaving(false); }
+  }
+
+  async function toggleUserBan(account: AdminUser) {
+    const banned = userIsBanned(account);
+    if (account.id === user()?.id) return;
+    const prompt = banned
+      ? "Soll das Konto " + (account.email ?? account.id) + " wieder freigeschaltet werden?"
+      : "Soll das Konto " + (account.email ?? account.id) + " gesperrt werden? Die Person kann sich dann nicht mehr anmelden.";
+    if (!window.confirm(prompt)) return;
+    setSaving(true); setError("");
+    try {
+      const data = await callAdmin(banned ? "unban_user" : "ban_user", { user_id: account.id });
+      setAdminUsers((rows) => rows.map((item) => item.id === account.id ? { ...item, banned_until: data.user.banned_until ?? null } : item));
+      flash(banned ? "Konto wurde entsperrt." : "Konto wurde gesperrt.");
     } catch (cause) { setError(errorText(cause)); } finally { setSaving(false); }
   }
 
@@ -644,11 +695,13 @@ export default function LagerApp() {
                   </button>
                 }</For>
               </nav>
-              <Show when={isWorkspaceAdmin()}>
+              <Show when={canManageWorkspaces()}>
                 <p class="nav-caption administration-caption">ADMINISTRATION</p>
                 <nav class="side-nav" aria-label="Administration">
-                  <button class={{ "nav-item": true, active: page() === "administration" }} onClick={() => { setPage("administration"); setWorkspaceName(workspaceLabel()); setError(""); }}>
-                    <span class="nav-icon">⚙</span><span>Verwaltung</span>
+                  <button class={{ "nav-item": true, active: page() === "administration" }} onClick={() => {
+                    setPage("administration"); setAdminTab("workspaces"); setError(""); void loadAdminConsole();
+                  }}>
+                    <span class="nav-icon">⚙</span><span>Administration</span>
                   </button>
                 </nav>
               </Show>
@@ -670,40 +723,92 @@ export default function LagerApp() {
               <Show when={error()}><div class="alert" role="alert"><span>{error()}</span><button onClick={() => setError("")} aria-label="Meldung schließen">×</button></div></Show>
               <Show when={loading()}><div class="loading-line">Daten werden geladen …</div></Show>
 
-              <Show when={page() === "administration" && isWorkspaceAdmin()}>
-                <section class="section-block">
-                  <div class="section-heading"><div><p class="eyebrow">ADMINISTRATION</p><h2>Workspace verwalten</h2><p class="muted">Einstellungen für „{workspaceLabel()}“.</p></div></div>
-                  <div class="admin-panel"><form class="form-stack admin-workspace-form" onSubmit={saveWorkspaceSettings}>
-                    <label>Workspace-Name<input value={workspaceName()} onInput={(event) => setWorkspaceName(event.currentTarget.value)} maxlength="120" required /></label>
-                    <button class="button button-primary" type="submit" disabled={saving()}>Änderungen speichern</button>
-                  </form></div>
-                </section>
-                <section class="section-block">
-                  <div class="section-heading"><div><p class="eyebrow">ZUGRIFFE</p><h2>Benutzer zuordnen</h2><p class="muted">Benutzer-ID (UUID) aus Supabase → Authentication → Users verwenden.</p></div></div>
-                  <div class="admin-panel">
-                    <form class="admin-add-member" onSubmit={addWorkspaceMember}>
-                      <label>Benutzer-ID<input value={memberUserId()} onInput={(event) => setMemberUserId(event.currentTarget.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required /></label>
-                      <label>Rolle<select value={memberRole()} onChange={(event) => setMemberRole(event.currentTarget.value as "admin" | "member")}><option value="member">Mitglied</option><option value="admin">Administrator</option></select></label>
-                      <button class="button button-primary" type="submit" disabled={saving()}>Zugriff vergeben</button>
-                    </form>
-                    <div class="table-card admin-members-table"><table><thead><tr><th>Benutzer-ID</th><th>Rolle</th><th>Aktionen</th></tr></thead><tbody>
-                      <For each={workspaceUsers().filter((member) => member.workspace_id === workspaceId())}>
-                        {(member) => <tr><td class="actor-id">{member.user_id}</td><td>{member.role === "owner" ? "Inhaber" : member.role === "admin" ? "Administrator" : "Mitglied"}</td><td><div class="row-actions">
-                          <Show when={member.role !== "owner" && member.user_id !== user()?.id}>
-                            <select aria-label="Mitgliederrolle ändern" value={member.role} disabled={saving()} onChange={(event) => void changeMemberRole(member.user_id, event.currentTarget.value as "admin" | "member")}><option value="member">Mitglied</option><option value="admin">Administrator</option></select>
-                            <button class="text-button" disabled={saving()} onClick={() => void removeWorkspaceMember(member.user_id)}>Entfernen</button>
-                          </Show>
-                          <Show when={member.user_id === user()?.id}><span class="sub-cell">Dein Konto</span></Show>
-                        </div></td></tr>}
-                      </For>
-                    </tbody></table><Show when={!workspaceUsers().length}><div class="table-empty">Noch keine Mitglieder geladen.</div></Show></div>
-                    <p class="form-hint">E-Mail-Adressen und Einladungsversand sind noch nicht angebunden. Benutzer werden über ihre Supabase-UUID zugeordnet.</p>
-                  </div>
-                </section>
-                <section class="section-block">
-                  <div class="section-heading"><div><p class="eyebrow">WORKSPACES</p><h2>Deine Workspaces</h2><p class="muted">Nur Workspaces, in denen du Mitglied bist.</p></div><button class="button button-secondary" onClick={() => { setWorkspaceName(""); setError(""); setModal("workspace"); }}>＋ Test-Workspace</button></div>
-                  <div class="location-grid"><For each={memberships()}>{(item) => <article class="location-card"><span class="location-card-icon">▣</span><strong>{item.workspaces?.name ?? "Mein Lager"}</strong><span>{item.role === "owner" ? "Inhaber" : item.role === "admin" ? "Administrator" : "Mitglied"}</span><Show when={item.workspace_id === workspaceId()}><span class="status-pill status-good">Aktiv</span></Show><Show when={item.workspace_id !== workspaceId()}><button class="button button-secondary small" onClick={async () => { setWorkspaceId(item.workspace_id); setSelectedLocation(""); await loadData(item.workspace_id); setWorkspaceName(item.workspaces?.name ?? ""); }}>Workspace öffnen →</button></Show></article>}</For></div>
-                </section>
+              <Show when={page() === "administration" && canManageWorkspaces()}>
+                <div class="admin-tabs" role="tablist" aria-label="Administration">
+                  <button class={{ "admin-tab": true, active: adminTab() === "workspaces" }} role="tab" aria-selected={adminTab() === "workspaces"} onClick={() => setAdminTab("workspaces")}>Workspaces</button>
+                  <button class={{ "admin-tab": true, active: adminTab() === "users" }} role="tab" aria-selected={adminTab() === "users"} onClick={() => setAdminTab("users")}>Benutzer <span>{adminUsers().length}</span></button>
+                </div>
+                <Show when={adminLoading()}><div class="loading-line">Administrationsdaten werden geladen …</div></Show>
+                <Show when={adminTab() === "workspaces"}>
+                  <section class="section-block">
+                    <div class="section-heading"><div><p class="eyebrow">WORKSPACES</p><h2>Workspaces verwalten</h2><p class="muted">Alle Workspaces der LagerApp, unabhängig davon, ob du dort Mitglied bist.</p></div>
+                      <button class="button button-primary" onClick={() => { setWorkspaceName(""); setError(""); setModal("workspace"); }}>＋ Workspace anlegen</button></div>
+                    <div class="admin-workspace-grid">
+                      <For each={adminWorkspaces()}>{(item) => <button class={{ "admin-workspace-card": true, selected: adminWorkspaceId() === item.id }} onClick={() => {
+                        setAdminWorkspaceId(item.id); setWorkspaceName(item.name); setMemberUserId("");
+                      }}>
+                        <span class="location-card-icon">▣</span><strong>{item.name}</strong>
+                        <span>{workspaceUsers().filter((member) => member.workspace_id === item.id).length} Benutzer</span>
+                        <small>Erstellt am {new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" }).format(new Date(item.created_at))}</small>
+                      </button>}</For>
+                      <Show when={!adminWorkspaces().length && !adminLoading()}><div class="empty-card"><strong>Noch keine Workspaces</strong></div></Show>
+                    </div>
+                  </section>
+                  <Show when={selectedAdminWorkspace()}>
+                    <section class="section-block">
+                      <div class="section-heading"><div><p class="eyebrow">WORKSPACE-DETAILS</p><h2>{selectedAdminWorkspace()?.name}</h2><p class="muted">Name und Zugriffsrechte für diesen Workspace verwalten.</p></div></div>
+                      <div class="admin-panel"><form class="form-stack admin-workspace-form" onSubmit={saveWorkspaceSettings}>
+                        <label>Workspace-Name<input value={workspaceName()} onInput={(event) => setWorkspaceName(event.currentTarget.value)} maxlength="120" required /></label>
+                        <button class="button button-primary" type="submit" disabled={saving()}>Änderungen speichern</button>
+                      </form></div>
+                    </section>
+                    <section class="section-block">
+                      <div class="section-heading"><div><p class="eyebrow">ZUGRIFFE</p><h2>Benutzer zuordnen</h2><p class="muted">Registrierte Konten direkt diesem Workspace zuweisen.</p></div></div>
+                      <div class="admin-panel">
+                        <form class="admin-add-member" onSubmit={addWorkspaceMember}>
+                          <label>Benutzerkonto<select value={memberUserId()} onChange={(event) => setMemberUserId(event.currentTarget.value)} required>
+                            <option value="">Benutzer auswählen …</option>
+                            <For each={adminUsers().filter((account) => !selectedWorkspaceMembers().some((member) => member.user_id === account.id))}>{(account) => <option value={account.id}>{account.email ?? account.id}</option>}</For>
+                          </select></label>
+                          <label>Rolle<select value={memberRole()} onChange={(event) => setMemberRole(event.currentTarget.value as "admin" | "member")}><option value="member">Mitglied</option><option value="admin">Administrator</option></select></label>
+                          <button class="button button-primary" type="submit" disabled={saving() || !memberUserId()}>Zugriff vergeben</button>
+                        </form>
+                        <div class="table-card admin-members-table"><table><thead><tr><th>Benutzer</th><th>Rolle</th><th>Aktionen</th></tr></thead><tbody>
+                          <For each={selectedWorkspaceMembers()}>{(member) => {
+                            const account = adminUsers().find((item) => item.id === member.user_id);
+                            return <tr>
+                              <td><strong>{account?.email ?? "Konto nicht gefunden"}</strong><small class="sub-cell">{member.user_id}</small></td>
+                              <td>{member.role === "owner" ? "Inhaber" : member.role === "admin" ? "Administrator" : "Mitglied"}</td>
+                              <td><div class="row-actions">
+                                <Show when={member.role !== "owner" && member.user_id !== user()?.id}>
+                                  <select aria-label="Mitgliederrolle ändern" value={member.role} disabled={saving()} onChange={(event) => void changeMemberRole(member.user_id, event.currentTarget.value as "admin" | "member")}><option value="member">Mitglied</option><option value="admin">Administrator</option></select>
+                                  <button class="text-button" disabled={saving()} onClick={() => void removeWorkspaceMember(member.user_id)}>Entfernen</button>
+                                </Show>
+                                <Show when={member.user_id === user()?.id}><span class="sub-cell">Dein Konto</span></Show>
+                                <Show when={member.role === "owner" && member.user_id !== user()?.id}><span class="sub-cell">Geschützt</span></Show>
+                              </div></td>
+                            </tr>;
+                          }}</For>
+                        </tbody></table><Show when={!selectedWorkspaceMembers().length}><div class="table-empty">Diesem Workspace sind noch keine Benutzer zugeordnet.</div></Show></div>
+                      </div>
+                    </section>
+                  </Show>
+                </Show>
+                <Show when={adminTab() === "users"}>
+                  <section class="section-block">
+                    <div class="section-heading"><div><p class="eyebrow">BENUTZERKONTEN</p><h2>Registrierte Benutzer</h2><p class="muted">Alle Konten aus Supabase Auth – auch Benutzer, die noch keinem Workspace zugewiesen wurden.</p></div>
+                      <button class="button button-secondary" onClick={() => void loadAdminConsole()} disabled={adminLoading() || saving()}>↻ Aktualisieren</button></div>
+                    <div class="admin-user-summary">
+                      <article><span>Konten gesamt</span><strong>{adminUsers().length}</strong></article>
+                      <article><span>Ohne Workspace</span><strong>{adminUsers().filter((account) => !workspaceUsers().some((member) => member.user_id === account.id)).length}</strong></article>
+                      <article><span>Gesperrt</span><strong>{adminUsers().filter(userIsBanned).length}</strong></article>
+                    </div>
+                    <div class="admin-user-toolbar"><input aria-label="Benutzer suchen" value={userSearch()} onInput={(event) => setUserSearch(event.currentTarget.value)} placeholder="E-Mail-Adresse oder Benutzer-ID suchen …" /><span>{filteredAdminUsers().length} von {adminUsers().length} Konten</span></div>
+                    <div class="table-card admin-users-table"><table><thead><tr><th>Benutzer</th><th>Registriert</th><th>Letzte Anmeldung</th><th>E-Mail</th><th>Workspaces</th><th>Status</th><th>Aktion</th></tr></thead><tbody>
+                      <For each={filteredAdminUsers()}>{(account) => <tr>
+                        <td><strong>{account.email ?? "Keine E-Mail"}</strong><small class="sub-cell">{account.id}</small></td>
+                        <td>{new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" }).format(new Date(account.created_at))}</td>
+                        <td>{account.last_sign_in_at ? new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(account.last_sign_in_at)) : "Noch nie"}</td>
+                        <td><span class={account.email_confirmed_at ? "status-pill status-good" : "status-pill status-warning"}>{account.email_confirmed_at ? "Bestätigt" : "Offen"}</span></td>
+                        <td class="admin-workspace-names">{userWorkspaceNames(account.id) || "Nicht zugeordnet"}</td>
+                        <td><span class={userIsBanned(account) ? "status-pill status-danger" : "status-pill status-good"}>{userIsBanned(account) ? "Gesperrt" : "Aktiv"}</span></td>
+                        <td><button class={userIsBanned(account) ? "button button-secondary small" : "button button-danger small"} disabled={saving() || account.id === user()?.id} onClick={() => void toggleUserBan(account)}>{userIsBanned(account) ? "Entsperren" : "Sperren"}</button></td>
+                      </tr>}</For>
+                    </tbody></table>
+                    <Show when={!filteredAdminUsers().length}><div class="table-empty">{adminUsers().length ? "Keine passenden Benutzer gefunden." : "Noch keine Benutzerkonten vorhanden."}</div></Show></div>
+                    <p class="form-hint">Konten können hier gesperrt und wieder freigeschaltet werden. Die unwiderrufliche Löschung eines Benutzerkontos ist bewusst nicht als Schnellaktion verfügbar.</p>
+                  </section>
+                </Show>
               </Show>
 
               <Show when={page() === "overview"}>
@@ -775,8 +880,9 @@ export default function LagerApp() {
               </Show>
             </main>
 
-            <nav class="mobile-nav" aria-label="Mobile Navigation">
+            <nav class={{ "mobile-nav": true, "admin-visible": canManageWorkspaces() }} aria-label="Mobile Navigation">
               <For each={nav}>{(item) => <button class={{ active: page() === item.id }} onClick={() => { if (item.id === "stock") openStock(); else { setPage(item.id); setSelectedRows([]); } }}><span>{item.icon}</span><small>{item.label}</small></button>}</For>
+              <Show when={canManageWorkspaces()}><button class={{ active: page() === "administration" }} onClick={() => { setPage("administration"); setAdminTab("workspaces"); void loadAdminConsole(); }}><span>⚙</span><small>Admin</small></button></Show>
             </nav>
           </div>
 
