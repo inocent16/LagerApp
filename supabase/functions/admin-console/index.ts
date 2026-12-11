@@ -62,19 +62,11 @@ Deno.serve(async (request: Request) => {
     const caller = authData.user;
     if (authError || !caller) return json({ error: "Sitzung ungültig oder abgelaufen." }, 401);
 
-    const { data: callerMemberships, error: membershipError } = await userClient
-      .from("workspace_members")
-      .select("role")
-      .eq("user_id", caller.id);
-
-    if (membershipError) {
-      console.error("Could not verify admin membership:", membershipError.message);
-      return json({ error: "Administratorberechtigung konnte nicht geprüft werden." }, 403);
+    // Only server-assigned app_metadata can grant platform-wide administration.
+    // user_metadata is intentionally ignored because users can edit it themselves.
+    if (caller.app_metadata?.lagerapp_admin !== true) {
+      return json({ error: "Plattform-Administratorberechtigung erforderlich." }, 403);
     }
-    const isAdmin = (callerMemberships ?? []).some((membership) =>
-      membership.role === "owner" || membership.role === "admin"
-    );
-    if (!isAdmin) return json({ error: "Nur Administratoren dürfen die Benutzerverwaltung öffnen." }, 403);
 
     const admin = createClient(supabaseUrl, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
