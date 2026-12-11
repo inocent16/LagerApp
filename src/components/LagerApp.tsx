@@ -252,7 +252,7 @@ export default function LagerApp() {
 
   async function createWorkspace(event: SubmitEvent) {
     event.preventDefault();
-    if (!supabase || !canManageWorkspaces()) {
+    if (!supabase || (!canManageWorkspaces() && !canAccessAdministration())) {
       setError("Nur Workspace-Administratoren dürfen Workspaces anlegen.");
       return;
     }
@@ -261,18 +261,28 @@ export default function LagerApp() {
     setSaving(true);
     setError("");
     try {
-      const { data, error: rpcError } = await supabase.rpc("create_workspace", { p_name: name });
-      if (rpcError) throw rpcError;
-      const { data: membership, error: memberError } = await supabase
-        .from("workspace_members").select("workspace_id, role, workspaces(name)").eq("workspace_id", data).single();
-      if (memberError) throw memberError;
-      setMemberships((rows) => [...rows, membership as unknown as WorkspaceMembership]);
-      setWorkspaceId(data);
-      setAdminWorkspaceId(data);
+      let createdWorkspaceId = "";
+      let membership: WorkspaceMembership;
+      if (canAccessAdministration()) {
+        const result = await callAdmin("create_workspace", { name });
+        createdWorkspaceId = result.workspace.id as string;
+        membership = { workspace_id: createdWorkspaceId, role: "owner", workspaces: { name } };
+      } else {
+        const { data, error: rpcError } = await supabase.rpc("create_workspace", { p_name: name });
+        if (rpcError) throw rpcError;
+        createdWorkspaceId = data as string;
+        const { data: memberRow, error: memberError } = await supabase
+          .from("workspace_members").select("workspace_id, role, workspaces(name)").eq("workspace_id", createdWorkspaceId).single();
+        if (memberError) throw memberError;
+        membership = memberRow as unknown as WorkspaceMembership;
+      }
+      setMemberships((rows) => [...rows.filter((row) => row.workspace_id !== createdWorkspaceId), membership]);
+      setWorkspaceId(createdWorkspaceId);
+      setAdminWorkspaceId(createdWorkspaceId);
       setSelectedLocation("");
       setWorkspaceName("");
       setModal("");
-      await loadData(data);
+      await loadData(createdWorkspaceId);
       await loadAdminConsole();
       flash("Workspace wurde angelegt.");
     } catch (cause) { setError(errorText(cause)); }
@@ -675,7 +685,7 @@ export default function LagerApp() {
           </section>
         </main>
       }>
-        <Show when={workspaceId()} fallback={
+        <Show when={workspaceId() || canAccessAdministration()} fallback={
           <main class="setup-screen"><section class="setup-card">
             <div class="brand-mark">L</div><p class="eyebrow">WORKSPACE-FREIGABE</p>
             <h1>Noch kein Lager freigegeben.</h1>
